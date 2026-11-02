@@ -1,0 +1,16 @@
+# Provider plugins and module cache, recreated by `terraform init`
+.terraform/
+
+# State files: real resource IDs and secrets (DB password from Step 23)
+*.tfstate
+*.tfstate.*
+
+# Saved plans and crash logs
+*.tfplan
+crash.log
+crash.*.log
+
+# Personal Claude Code settings
+.claude/settings.local.json
+
+NEXT_STEPS.md
