@@ -21,3 +21,13 @@ variable "vpc_id" {
   type        = string
   // default  = google_compute_network.default-vpc.id
 }
+
+variable "flow_logs" {
+  description = "VPC flow logs settings; null disables flow logs"
+  type = object({
+    sampling = number
+    interval = string
+    metadata = string
+  })
+  default = null
+}

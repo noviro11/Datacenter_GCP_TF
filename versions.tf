@@ -1,6 +1,11 @@
 terraform {
   required_version = ">= 1.6"
 
+  backend "gcs" {
+    bucket = "terraform-datacenter-511721-tfstate"
+    prefix = "datacenter"
+  }
+
   required_providers {
     google = {
       source  = "hashicorp/google"

@@ -1,0 +1,25 @@
+output "vpc_id" {
+  description = "ID of the environment's VPC"
+  value       = module.vpc.id
+}
+
+output "vpc_name" {
+  description = "Name of the environment's VPC"
+  value       = module.vpc.name
+}
+
+output "subnets" {
+  description = "Subnets by tier: id, name and CIDR ipv4 range"
+  value = {
+    for tier, subnet in module.subnet : tier => {
+      id            = subnet.id
+      name          = subnet.name
+      ip_cidr_range = subnet.ip_cidr_range
+    }
+  }
+}
+
+output "service_accounts" {
+  description = "Service account email by tier"
+  value       = { for tier, sa in module.sa : tier => sa.email }
+}

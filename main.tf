@@ -8,8 +8,35 @@ provider "google-beta" {
   region  = var.region
 }
 
-module "vpc" {
-  source       = "./modules/vpc"
-  vpc_name     = "datacenter-vpc"
-  routing_mode = "REGIONAL"
+module "project_services" {
+  source     = "./modules/project_services"
+  project_id = var.project_id
+
+  services = [
+    "cloudresourcemanager.googleapis.com", # project-level IAM grants (service_account module)
+    "iam.googleapis.com",                  # service accounts
+    "compute.googleapis.com",              # VPC, subnets, firewall, VMs, load balancers, NAT
+    "servicenetworking.googleapis.com",    # private connection for Cloud SQL (PSA)
+    "sqladmin.googleapis.com",             # Cloud SQL
+    "secretmanager.googleapis.com",        # DB password secret
+    "cloudkms.googleapis.com",             # encryption keys (CMEK)
+    "dns.googleapis.com",                  # private DNS zone
+    "iap.googleapis.com",                  # SSH through IAP
+    "logging.googleapis.com",              # log sink
+    "monitoring.googleapis.com",           # uptime checks, alerts
+    "networkconnectivity.googleapis.com",  # NCC hub and spokes (Phase 2)
+  ]
+}
+
+module "datacenter" {
+  source   = "./modules/datacenter"
+  for_each = var.environments
+
+  env        = each.key
+  project_id = var.project_id
+  region     = var.region
+  cidr       = each.value.cidr
+  flow_logs  = each.value.flow_logs
+
+  depends_on = [module.project_services]
 }
