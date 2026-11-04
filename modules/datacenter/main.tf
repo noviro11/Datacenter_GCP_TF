@@ -11,6 +11,12 @@ locals {
     web = ["roles/logging.logWriter", "roles/monitoring.metricWriter"]
     app = ["roles/logging.logWriter", "roles/monitoring.metricWriter"]
   }
+
+  # Google ranges used by load balancers and health checks to reach the VMs
+  google_lb_ranges = ["130.211.0.0/22", "35.191.0.0/16"]
+
+  # Google range used by IAP to open ssh tunnels to VMs without public ips
+  iap_range = ["35.235.240.0/20"]
 }
 
 module "vpc" {
@@ -38,4 +44,48 @@ module "sa" {
   display_name = "${var.env} ${each.key} tier"
   roles        = each.value
   project_id   = var.project_id
+}
+
+module "firewall" {
+  source = "../firewall"
+  vpc_id = module.vpc.id
+
+  rules = [
+    {
+      name                    = "${var.env}-allow-lb-health-web"
+      source_ranges           = local.google_lb_ranges
+      target_service_accounts = [module.sa["web"].email]
+      ports                   = ["80"]
+      log                     = true
+    },
+    {
+      name                    = "${var.env}-allow-lb-health-app"
+      source_ranges           = local.google_lb_ranges
+      target_service_accounts = [module.sa["app"].email]
+      ports                   = ["8080"]
+      log                     = true
+    },
+    {
+      name                    = "${var.env}-allow-iap-ssh"
+      source_ranges           = local.iap_range
+      target_service_accounts = [module.sa["web"].email, module.sa["app"].email]
+      ports                   = ["22"]
+      log                     = true
+    },
+    {
+      name                    = "${var.env}-allow-web-to-app"
+      source_service_accounts = [module.sa["web"].email]
+      target_service_accounts = [module.sa["app"].email]
+      ports                   = ["8080"]
+      log                     = true
+    },
+    {
+      name          = "${var.env}-deny-all-ingress"
+      action        = "deny"
+      protocol      = "all"
+      priority      = 65000
+      source_ranges = ["0.0.0.0/0"]
+      log           = true
+    },
+  ]
 }
