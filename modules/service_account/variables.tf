@@ -5,7 +5,7 @@ variable "account_id" {
 }
 
 variable "display_name" {
-  description = "dsiplay name of the account"
+  description = "display name of the account"
   type        = string
   default     = null
 }

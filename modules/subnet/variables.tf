@@ -1,5 +1,5 @@
 variable "subnet_name" {
-  description = "Name of the subnet cretated (i.e: 'prod-web-subnet'), no default"
+  description = "Name of the subnet created (i.e: 'prod-web-subnet'), no default"
   type        = string
   // default  = "default-vpc_default-subnet"
 }

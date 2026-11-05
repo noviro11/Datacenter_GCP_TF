@@ -23,3 +23,8 @@ output "service_accounts" {
   description = "Service account email by tier"
   value       = { for tier, sa in module.sa : tier => sa.email }
 }
+
+output "psa_range" {
+  description = "CIDR ipv4 range reserved for Google managed services (Cloud SQL)"
+  value       = module.psa.ip_range
+}

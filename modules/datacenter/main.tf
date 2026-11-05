@@ -17,6 +17,9 @@ locals {
 
   # Google range used by IAP to open ssh tunnels to VMs without public ips
   iap_range = ["35.235.240.0/20"]
+
+  # Range reserved for Google managed services (Cloud SQL): last /20 of var.cidr (10.2.240.0/20)
+  psa_range = cidrsubnet(var.cidr, 4, 15)
 }
 
 module "vpc" {
@@ -56,14 +59,12 @@ module "firewall" {
       source_ranges           = local.google_lb_ranges
       target_service_accounts = [module.sa["web"].email]
       ports                   = ["80"]
-      log                     = true
     },
     {
       name                    = "${var.env}-allow-lb-health-app"
       source_ranges           = local.google_lb_ranges
       target_service_accounts = [module.sa["app"].email]
       ports                   = ["8080"]
-      log                     = true
     },
     {
       name                    = "${var.env}-allow-iap-ssh"
@@ -88,4 +89,24 @@ module "firewall" {
       log           = true
     },
   ]
+}
+
+module "router_nat" {
+  source        = "../router_nat"
+  router_name   = "${var.env}-router"
+  nat_name      = "${var.env}-nat"
+  router_region = var.region
+  vpc_id        = module.vpc.id
+
+  subnet_self_links = [
+    module.subnet["web"].self_link,
+    module.subnet["app"].self_link,
+  ]
+}
+
+module "psa" {
+  source     = "../psa"
+  range_name = "${var.env}-psa-range"
+  ip_range   = local.psa_range
+  vpc_id     = module.vpc.id
 }

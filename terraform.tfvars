@@ -11,13 +11,14 @@ environments = {
     }
   }
 
-  # Phase 2: uncomment to deploy prod
-  # prod = {
-  #   cidr = "10.1.0.0/16"
-  #   flow_logs = {
-  #     sampling = 1
-  #     interval = "INTERVAL_5_SEC"
-  #     metadata = "INCLUDE_ALL_METADATA"
-  #   }
-  # }
+  /*
+  prod = {
+    cidr = "10.1.0.0/16"
+    flow_logs = {
+      sampling = 1
+      interval = "INTERVAL_5_SEC"
+      metadata = "INCLUDE_ALL_METADATA"
+    }
+  }
+  */
 }
