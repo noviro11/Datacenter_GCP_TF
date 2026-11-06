@@ -24,6 +24,11 @@ output "service_accounts" {
   value       = { for tier, sa in module.sa : tier => sa.email }
 }
 
+output "kms_key_id" {
+  description = "ID of the KMS key that encrypts the environment's Cloud SQL"
+  value       = module.kms.key_id
+}
+
 output "psa_range" {
   description = "CIDR ipv4 range reserved for Google managed services (Cloud SQL)"
   value       = module.psa.ip_range

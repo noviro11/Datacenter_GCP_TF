@@ -18,6 +18,11 @@ variable "cidr" {
   type        = string
 }
 
+variable "sql_service_agent" {
+  description = "IAM member of Google's Cloud SQL agent (serviceAccount:service-<number>@gcp-sa-cloud-sql...), allowed to use the KMS key"
+  type        = string
+}
+
 variable "flow_logs" {
   description = "VPC flow logs settings for the subnets; null disables flow logs"
   type = object({

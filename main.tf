@@ -37,15 +37,25 @@ module "iap_access" {
   depends_on = [module.project_services]
 }
 
+// Google's Cloud SQL agent, once per project: every environment's KMS key lets it encrypt the database
+module "sql_service_agent" {
+  source     = "./modules/service_identity"
+  project_id = var.project_id
+  service    = "sqladmin.googleapis.com"
+
+  depends_on = [module.project_services]
+}
+
 module "datacenter" {
   source   = "./modules/datacenter"
   for_each = var.environments
 
-  env        = each.key
-  project_id = var.project_id
-  region     = var.region
-  cidr       = each.value.cidr
-  flow_logs  = each.value.flow_logs
+  env               = each.key
+  project_id        = var.project_id
+  region            = var.region
+  cidr              = each.value.cidr
+  flow_logs         = each.value.flow_logs
+  sql_service_agent = module.sql_service_agent.member
 
   depends_on = [module.project_services]
 }

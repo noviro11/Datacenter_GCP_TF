@@ -110,3 +110,12 @@ module "psa" {
   ip_range   = local.psa_range
   vpc_id     = module.vpc.id
 }
+
+// Encryption key for Cloud SQL (CMEK), same region as the database; only the Cloud SQL agent can use it
+module "kms" {
+  source            = "../kms_key"
+  key_ring_name     = "${var.env}-keyring"
+  key_name          = "${var.env}-sql-key"
+  location          = var.region
+  encrypter_members = { sql = var.sql_service_agent }
+}

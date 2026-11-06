@@ -56,7 +56,8 @@ Prod will use `10.1.0.0/16` with the same split, so the ranges never overlap.
 |---|---|
 | APIs, VPC, subnets, firewall, service accounts, NAT, PSA | Deployed (`terraform plan` shows no changes) |
 | IAP access list (`iap_access` module) | In code, list empty |
-| KMS, Secret Manager, Cloud SQL | To do (steps 22-24) |
+| KMS key ring + key (90-day rotation), Cloud SQL agent allowed to use it | Deployed (step 22) |
+| Secret Manager, Cloud SQL | To do (steps 23-24) |
 | VMs, managed instance groups, load balancers | To do (steps 25-28) |
 | Cloud Armor, private DNS, monitoring | To do (steps 29-31) |
 | Prod environment + hub (NCC) | Phase 2 |
