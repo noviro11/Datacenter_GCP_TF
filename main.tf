@@ -28,6 +28,15 @@ module "project_services" {
   ]
 }
 
+// Project-level like project_services: IAM grants are per project, a per-environment copy would fight over the same grants
+module "iap_access" {
+  source     = "./modules/iap_access"
+  project_id = var.project_id
+  members    = var.ssh_admins
+
+  depends_on = [module.project_services]
+}
+
 module "datacenter" {
   source   = "./modules/datacenter"
   for_each = var.environments
