@@ -21,7 +21,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 | KMS key (CMEK, 90-day rotation) | Deployed |
 | Secret Manager: generated DB password | Deployed |
 | Cloud SQL: Postgres 16, private IP only, SSL, KMS, backups | Deployed |
-| VMs + autoscaling (MIG) | To do |
+| VMs + autoscaling (MIG): no public IP, Shielded VM, OS Login, own service account per tier | Deployed |
 | Internal + external load balancers, Cloud Armor | To do |
 | Private DNS, logs + monitoring | To do |
 | `prod` environment + hub (NCC) | Phase 2 |
@@ -187,6 +187,7 @@ To prove the modularity without creating anything, add a `qa` entry and run `ter
 - **Deleted Cloud SQL names can't be reused for about a week**, hence the suffix on `dev-sql-xxxx`.
 - **Creating Cloud SQL takes ~15 minutes.**
 - **`Invalid for_each argument`**: `for_each` needs its keys at plan time. When a value is only known after apply (like a service agent's email), use a map with fixed keys: `{ sql = <email> }`.
+- **trivy doesn't check instance templates.** Its VM rules only look at standalone `google_compute_instance` resources; a template with a public IP and the default service account gets no finding. The VM settings (no public IP, Shielded VM, OS Login, own service account) are checked by review and on the live VMs after apply.
 - **403 on apply after a clean plan**: `plan` checks the code, not your permissions. See the prerequisites above.
 - **The state contains secrets** (the generated DB password). That's why it lives in a private bucket and is never committed (`*.tfstate` is git-ignored).
 

@@ -20,6 +20,15 @@ locals {
 
   # Range reserved for Google managed services (Cloud SQL): last /20 of var.cidr (10.2.240.0/20)
   psa_range = cidrsubnet(var.cidr, 4, 15)
+
+  # Tier name => what its VMs run (the firewall already opens these ports to the LB health checks)
+  tiers = {
+    web = { port = 80, health_path = "/", startup = "web.sh" }
+    app = { port = 8080, health_path = "/health", startup = "app.sh" }
+  }
+
+  # Zones the VMs are spread over
+  zones = ["${var.region}-a", "${var.region}-b", "${var.region}-c"]
 }
 
 module "vpc" {
@@ -139,4 +148,31 @@ module "cloud_sql" {
   password           = module.db_password.password
 
   depends_on = [module.kms] // the Cloud SQL agent must have its encrypter grant before the instance is created
+}
+
+// VM blueprint per tier: its subnet, its service account (firewall + IAM identity), its startup script
+module "template" {
+  source   = "../instance_template"
+  for_each = local.tiers
+
+  name_prefix           = "${var.env}-${each.key}-"
+  region                = var.region
+  subnet_self_link      = module.subnet[each.key].self_link
+  service_account_email = module.sa[each.key].email
+  startup_script        = file("${path.module}/startup/${each.value.startup}")
+}
+
+// Self-healing, autoscaled group of VMs per tier
+module "mig" {
+  source   = "../mig"
+  for_each = local.tiers
+
+  name                 = "${var.env}-${each.key}"
+  region               = var.region
+  zones                = local.zones
+  instance_template_id = module.template[each.key].id
+  port                 = each.value.port
+  health_path          = each.value.health_path
+
+  depends_on = [module.router_nat] // the startup scripts download packages through NAT
 }

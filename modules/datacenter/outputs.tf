@@ -43,6 +43,11 @@ output "sql" {
   }
 }
 
+output "instance_groups" {
+  description = "VM group per tier, used as backends by the load balancers (steps 27-28)"
+  value       = { for tier, mig in module.mig : tier => mig.instance_group }
+}
+
 output "psa_range" {
   description = "CIDR ipv4 range reserved for Google managed services (Cloud SQL)"
   value       = module.psa.ip_range
