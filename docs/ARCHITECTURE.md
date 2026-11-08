@@ -50,6 +50,9 @@ Prod will use `10.1.0.0/16` with the same split, so the ranges never overlap.
 - **Dashed teal**: a subnet; the VMs inside it get their IPs from its range
 - **Coral**: run by Google (we use it, Google maintains it)
 - `dev-web-sa` / `dev-app-sa` under the VMs: the service account (identity) each tier runs as
+- **Solid gray arrows**: site traffic and data, from visitors down to the database
+- **Dashed purple arrows**: admin access through IAP; it ends at the VMs and gives no access to the database by itself
+  - Note: an admin logged in to an app VM acts with that VM's identity (`dev-app-sa`), which can read the DB password. Keep `ssh_admins` small; every IAP connection is logged.
 
 ## Status
 | Piece | Status |
@@ -57,7 +60,8 @@ Prod will use `10.1.0.0/16` with the same split, so the ranges never overlap.
 | APIs, VPC, subnets, firewall, service accounts, NAT, PSA | Deployed (`terraform plan` shows no changes) |
 | IAP access list (`iap_access` module) | In code, list empty |
 | KMS key ring + key (90-day rotation), Cloud SQL agent allowed to use it | Deployed (step 22) |
-| Secret Manager, Cloud SQL | To do (steps 23-24) |
+| Secret Manager: generated DB password `dev-db-password`, readable by `dev-app-sa` only | Deployed (step 23) |
+| Cloud SQL | To do (step 24) |
 | VMs, managed instance groups, load balancers | To do (steps 25-28) |
 | Cloud Armor, private DNS, monitoring | To do (steps 29-31) |
 | Prod environment + hub (NCC) | Phase 2 |

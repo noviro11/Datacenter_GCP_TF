@@ -7,6 +7,7 @@ output "datacenters" {
       service_accounts = dc.service_accounts
       psa_range        = dc.psa_range
       kms_key_id       = dc.kms_key_id
+      db_password      = dc.db_password_secret_id
     }
   }
 }
