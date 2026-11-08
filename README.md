@@ -26,7 +26,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 | Private DNS: `db.dev.internal`, `app.dev.internal` | Deployed |
 | App → DB: the API reads the password from Secret Manager and connects over SSL; demo page shows the live path | Deployed |
 | Monitoring: uptime check on the site + "site down" alert; Secret Manager audit logs + "unexpected secret read" alert | Deployed |
-| Security log bucket `security-logs` (90 days) + sink | Pending: needs `roles/logging.configWriter` to apply |
+| Security log bucket `security-logs` (90 days) + sink | Deployed (reading it needs `roles/logging.viewAccessor`) |
 | `prod` environment + hub (NCC) | Phase 2 |
 
 ## Repository layout
