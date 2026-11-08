@@ -1,6 +1,12 @@
 project_id = "terraform-datacenter-511721"
 region     = "us-central1"
 
+# Who can SSH to the VMs through IAP; prefer a group over individual users
+ssh_admins = [
+  # "group:datacenter-admins@example.com",
+  # "user:someone@example.com",
+]
+
 environments = {
   dev = {
     cidr = "10.2.0.0/16"

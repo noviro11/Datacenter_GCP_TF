@@ -6,6 +6,7 @@ output "datacenters" {
       subnets          = dc.subnets
       service_accounts = dc.service_accounts
       psa_range        = dc.psa_range
+      kms_key_id       = dc.kms_key_id
     }
   }
 }

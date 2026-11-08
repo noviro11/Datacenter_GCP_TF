@@ -8,6 +8,12 @@ variable "region" {
   type        = string
 }
 
+variable "ssh_admins" {
+  description = "Who can SSH to the VMs through IAP (i.e: 'group:admins@example.com'), empty = nobody"
+  type        = list(string)
+  default     = []
+}
+
 variable "environments" {
   description = "One entry per environment (dev, prod, ...). Each entry deploys a full datacenter in its own VPC."
   type = map(object({
