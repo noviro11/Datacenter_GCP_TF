@@ -36,6 +36,7 @@ Prod will use `10.1.0.0/16` with the same split, so the ranges never overlap.
   - Google load balancer health checks to web (80) and app (8080)
   - IAP to web and app (22)
   - web to app (8080)
+- **Egress rule** `dev-deny-web-to-db`: web VMs can't send anything to the PSA range (`10.2.240.0/20`). Cloud SQL sits behind the PSA peering, so the ingress rules don't protect it, and outgoing traffic is allowed by default in GCP. Found by testing from inside a web VM (port 5432 was open), fixed, then proven: the same test is blocked and logged as `DENIED`.
 - Rules target **service accounts** (`dev-web-sa`, `dev-app-sa`), not IPs, so they keep working when VMs are replaced.
 - **Service accounts**: one identity per tier, with only log and metric write rights.
 - **Cloud NAT**: web and app can reach the internet for updates, but nothing can come in. The data subnet has no NAT.
