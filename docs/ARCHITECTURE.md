@@ -62,7 +62,8 @@ Prod will use `10.1.0.0/16` with the same split, so the ranges never overlap.
 | KMS key ring + key (90-day rotation), Cloud SQL agent allowed to use it | Deployed (step 22) |
 | Secret Manager: generated DB password `dev-db-password`, readable by `dev-app-sa` only | Deployed (step 23) |
 | Cloud SQL: Postgres 16, private IP only (`10.2.240.3`), SSL required, KMS-encrypted, backups + point-in-time recovery, audit log flags | Deployed (step 24) |
-| VMs, managed instance groups, load balancers | To do (steps 25-28) |
+| VMs: hardened template + autoscaled, self-healing group per tier (web nginx :80, app API :8080), 1-3 VMs over 3 zones | Deployed (steps 25-26) |
+| Load balancers | To do (steps 27-28) |
 | Cloud Armor, private DNS, monitoring | To do (steps 29-31) |
 | Prod environment + hub (NCC) | Phase 2 |
 
