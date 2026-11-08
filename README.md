@@ -1,0 +1,180 @@
+# GCP Datacenter in Terraform
+
+A full 3-tier datacenter (web → app → database) on Google Cloud, built entirely from Terraform code. Each environment (`dev`, later `prod`) is a complete copy in its own VPC, secure by default: no VM has a public IP, all incoming traffic is denied unless explicitly allowed, and the database is only reachable over a private link.
+
+- GCP project: `terraform-datacenter-511721`
+- Region: `us-central1`
+- Terraform state: GCS bucket `terraform-datacenter-511721-tfstate` (shared by the team)
+
+## Architecture
+
+![Dev datacenter architecture](docs/architecture.svg)
+
+Full explanation (request flow, network ranges, security building blocks): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Status
+
+| Piece | Status |
+|---|---|
+| APIs, VPC, 3 subnets, firewall, service accounts, Cloud NAT, PSA range | Deployed |
+| IAP access list (`ssh_admins`) | Deployed, list empty (nobody can SSH yet) |
+| KMS key (CMEK, 90-day rotation) | Deployed |
+| Secret Manager: generated DB password | Deployed |
+| Cloud SQL: Postgres 16, private IP only, SSL, KMS, backups | Deployed |
+| VMs + autoscaling (MIG) | To do |
+| Internal + external load balancers, Cloud Armor | To do |
+| Private DNS, logs + monitoring | To do |
+| `prod` environment + hub (NCC) | Phase 2 |
+
+## Repository layout
+
+```
+.
+├── main.tf               # what gets built: APIs, IAP access, Cloud SQL agent, one datacenter per environment
+├── variables.tf          # inputs of the root (project, region, admins, environments)
+├── terraform.tfvars      # the actual values
+├── outputs.tf            # what `terraform output` shows
+├── versions.tf           # Terraform + provider versions, GCS state backend
+├── docs/                 # architecture doc + diagram
+└── modules/
+    ├── datacenter/       # assembles every block below into one environment
+    ├── vpc/              # the private network
+    ├── subnet/           # web / app / data subnets
+    ├── service_account/  # one identity per tier (dev-web-sa, dev-app-sa)
+    ├── firewall/         # deny all by default + targeted allow rules
+    ├── router_nat/       # outbound-only internet for web and app
+    ├── psa/              # private link to Google services (Cloud SQL)
+    ├── kms_key/          # encryption key for the database
+    ├── secret/           # generated DB password in Secret Manager
+    ├── cloud_sql/        # the database
+    ├── project_services/ # turns on the GCP APIs (root, once per project)
+    ├── iap_access/       # who can SSH through IAP (root, once per project)
+    └── service_identity/ # Google's Cloud SQL agent (root, once per project)
+```
+
+How the pieces connect:
+- Every folder in `modules/` is one building block with the same three files: `variables.tf` (inputs), `main.tf` (resources), `outputs.tf` (exports).
+- `modules/datacenter/main.tf` plugs the blocks together; read it first to understand one environment.
+- The root `main.tf` builds one datacenter per entry of `environments` in `terraform.tfvars`.
+
+## Prerequisites
+
+Tools (macOS, with Homebrew):
+
+```bash
+brew tap hashicorp/tap
+```
+
+```bash
+brew install hashicorp/tap/terraform
+```
+
+```bash
+brew install --cask gcloud-cli
+```
+
+```bash
+brew install trivy
+```
+
+GCP access for your Google account on the project:
+- create the resources (e.g. Editor)
+- grant IAM roles: `roles/resourcemanager.projectIamAdmin` (otherwise service account and KMS grants fail with 403)
+- create the PSA peering: `roles/servicenetworking.networksAdmin`
+- read and write the state bucket `terraform-datacenter-511721-tfstate`
+
+## First-time setup
+
+1. Log in so Terraform can call GCP (opens your browser):
+
+```bash
+gcloud auth application-default login
+```
+
+2. Download the providers and connect to the shared state bucket:
+
+```bash
+terraform init
+```
+
+## Everyday workflow
+
+Run these from the repo root after every change, in this order.
+
+| Step | Command | What it does |
+|---|---|---|
+| Format | `terraform fmt -recursive` | Fixes indentation and alignment |
+| Validate | `terraform validate` | Checks syntax and the links between modules (no GCP access needed) |
+| Security scan | `trivy config .` | Checks the code against security rules (no GCP access needed) |
+| Preview | `terraform plan` | Shows what would be created (`+`), changed (`~`) or destroyed (`-`); changes nothing |
+| Apply | `terraform apply` | Really makes the changes in GCP |
+
+Safer apply: save the plan you reviewed and apply exactly that plan.
+
+```bash
+terraform plan -out=dev.tfplan
+```
+
+```bash
+terraform apply dev.tfplan
+```
+
+(`*.tfplan` files are git-ignored.)
+
+Rules of thumb:
+- Read the `Plan:` line before every apply. Any unexpected `destroy` means stop and find out why.
+- Never `apply` without agreeing with the team first.
+- Apply only from a branch that contains everything already deployed. A branch missing a module makes Terraform want to delete what that module created.
+
+### Security scan per module
+
+A scan of the whole repo can silently skip resources whose values come from other modules (it skipped Cloud SQL once). Scan each module on its own as well:
+
+```bash
+for d in modules/*/; do echo "== $d"; trivy config --quiet "$d"; done
+```
+
+A module scanned alone only sees its default values, so read each failure against the real configuration. Example: `subnet` and `datacenter` report "flow logs disabled" (GCP-0029, GCP-0076) because `flow_logs` defaults to off; `dev` turns them on in `terraform.tfvars`, and the root scan passes. The real lesson: an environment entry without `flow_logs` gets no flow logs.
+
+To see which checks actually ran, not only the failures:
+
+```bash
+trivy config --include-non-failures modules/cloud_sql
+```
+
+## Useful commands
+
+| Command | What it shows / does |
+|---|---|
+| `terraform output datacenters` | Per environment: VPC, subnets, service accounts, KMS key, secret ID, Cloud SQL private IP |
+| `terraform state list` | Every resource Terraform manages |
+| `terraform plan -target='module.datacenter["dev"]'` | Preview changes for one environment only |
+| `terraform destroy` | Deletes everything in the state (only on purpose, e.g. after a demo) |
+
+## Configuration (`terraform.tfvars`)
+
+| Variable | Meaning |
+|---|---|
+| `project_id` | GCP project everything is deployed to |
+| `region` | Region for subnets, KMS, Cloud SQL, VMs |
+| `ssh_admins` | Who can SSH to the VMs through IAP, e.g. `"group:datacenter-admins@example.com"`; empty = nobody. Prefer a group |
+| `environments` | One entry per environment: its `cidr` (must not overlap with another environment) and optional `flow_logs` settings |
+
+### Adding an environment
+
+`prod` is already written in `terraform.tfvars`, commented out. Uncommenting it builds a second complete datacenter (`prod-vpc`, `prod-sql-...`) from the same code on `10.1.0.0/16`. Before doing it for real, make prod stricter: `deletion_protection = true` and `availability_type = "REGIONAL"` on Cloud SQL.
+
+To prove the modularity without creating anything, add a `qa` entry and run `terraform plan` only.
+
+## Things that surprise people
+
+- **Key rings can never be deleted** in GCP, so the KMS key ring name gets a random suffix (`dev-keyring-4066`). Each destroy + apply leaves an empty ring behind; that's expected and free.
+- **Deleted Cloud SQL names can't be reused for about a week**, hence the suffix on `dev-sql-xxxx`.
+- **Creating Cloud SQL takes ~15 minutes.**
+- **`Invalid for_each argument`**: `for_each` needs its keys at plan time. When a value is only known after apply (like a service agent's email), use a map with fixed keys: `{ sql = <email> }`.
+- **403 on apply after a clean plan**: `plan` checks the code, not your permissions. See the prerequisites above.
+- **The state contains secrets** (the generated DB password). That's why it lives in a private bucket and is never committed (`*.tfstate` is git-ignored).
+
+## Cost (dev)
+
+About $1.30–1.50 per day today, mostly Cloud NAT (~$1/day) and Cloud SQL (~$10–15/month). VMs and load balancers will add to it. Set a budget alert in the console (Billing → Budgets & alerts).
