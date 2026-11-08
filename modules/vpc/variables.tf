@@ -5,7 +5,7 @@ variable "vpc_name" {
 }
 
 variable "routing_mode" {
-  description = "How cloud router manages dynamic routes, leave default(REGIONAL = no auto-generate subnets)"
+  description = "How Cloud Router shares dynamic routes: REGIONAL (only in its own region) or GLOBAL (all regions). Subnet auto-creation is auto_create_subnetworks, not this"
   type        = string
   default     = "REGIONAL"
 }

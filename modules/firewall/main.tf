@@ -3,8 +3,11 @@ resource "google_compute_firewall" "rules" {
 
   name      = each.value.name
   network   = var.vpc_id
-  direction = "INGRESS"
+  direction = each.value.direction
   priority  = each.value.priority
+
+  // EGRESS rules match on where traffic goes; target_service_accounts then means "traffic leaving these VMs"
+  destination_ranges = each.value.destination_ranges
 
   source_ranges           = each.value.source_ranges
   source_service_accounts = each.value.source_service_accounts

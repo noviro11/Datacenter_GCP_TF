@@ -23,7 +23,10 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 | Cloud SQL: Postgres 16, private IP only, SSL, KMS, backups | Deployed |
 | VMs + autoscaling (MIG): no public IP, Shielded VM, OS Login, own service account per tier | Deployed |
 | Internal load balancer (web → app, fixed IP `10.2.2.250`), external load balancer (public, HTTP only), Cloud Armor (OWASP SQLi/XSS + 100 req/min per IP) | Deployed |
-| Private DNS, logs + monitoring | To do |
+| Private DNS: `db.dev.internal`, `app.dev.internal` | Deployed |
+| App → DB: the API reads the password from Secret Manager and connects over SSL; demo page shows the live path | Deployed |
+| Monitoring: uptime check on the site + "site down" alert; Secret Manager audit logs + "unexpected secret read" alert | Deployed |
+| Security log bucket `security-logs` (90 days) + sink | Pending: needs `roles/logging.configWriter` to apply |
 | `prod` environment + hub (NCC) | Phase 2 |
 
 ## Repository layout
@@ -82,6 +85,7 @@ GCP access for your Google account on the project:
 - create the resources (e.g. Editor)
 - grant IAM roles: `roles/resourcemanager.projectIamAdmin` (otherwise service account and KMS grants fail with 403)
 - create the PSA peering: `roles/servicenetworking.networksAdmin`
+- create log buckets (security logs): `roles/logging.configWriter`
 - read and write the state bucket `terraform-datacenter-511721-tfstate`
 
 ## First-time setup
