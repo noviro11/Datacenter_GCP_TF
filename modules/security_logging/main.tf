@@ -19,11 +19,16 @@ resource "google_project_iam_audit_config" "secret_manager" {
   }
 }
 
+// A deleted log bucket's name stays reserved for 7 days, the suffix keeps destroy + apply working
+resource "random_id" "suffix" {
+  byte_length = 2
+}
+
 // Dedicated bucket for security events, kept longer than the default 30 days
 resource "google_logging_project_bucket_config" "security" {
   project        = var.project_id
   location       = "global"
-  bucket_id      = var.bucket_id
+  bucket_id      = "${var.bucket_id}-${random_id.suffix.hex}"
   retention_days = var.retention_days
 }
 

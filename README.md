@@ -189,6 +189,7 @@ To prove the modularity without creating anything, add a `qa` entry and run `ter
 
 - **Key rings can never be deleted** in GCP, so the KMS key ring name gets a random suffix (`dev-keyring-4066`). Each destroy + apply leaves an empty ring behind; that's expected and free.
 - **Deleted Cloud SQL names can't be reused for about a week**, hence the suffix on `dev-sql-xxxx`.
+- **Deleted log bucket names are reserved for 7 days** too, hence the suffix on `security-logs-xxxx`.
 - **Creating Cloud SQL takes ~15 minutes.**
 - **`Invalid for_each argument`**: `for_each` needs its keys at plan time. When a value is only known after apply (like a service agent's email), use a map with fixed keys: `{ sql = <email> }`.
 - **trivy doesn't check instance templates.** Its VM rules only look at standalone `google_compute_instance` resources; a template with a public IP and the default service account gets no finding. The VM settings (no public IP, Shielded VM, OS Login, own service account) are checked by review and on the live VMs after apply.
