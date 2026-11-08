@@ -1,0 +1,60 @@
+# Runs on every pull request and every push to main. Needs no GCP credentials:
+# it only reads the code (no state, no plan, no apply).
+name: Terraform checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Format and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.1
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      # -backend=false: don't connect to the GCS state bucket (no credentials in CI)
+      - name: Init without backend
+        run: terraform init -backend=false -input=false
+
+      - name: Validate
+        run: terraform validate
+
+  security-scan:
+    name: Security scan (trivy)
+    runs-on: ubuntu-latest
+    env:
+      TRIVY_VERSION: v0.76.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin "$TRIVY_VERSION"
+
+      # Whole repo with the real values (terraform.tfvars): any finding fails the check
+      - name: Scan whole repo
+        run: trivy config --exit-code 1 .
+
+      # Each module alone catches resources the root scan can skip (it skipped Cloud SQL once).
+      # A module alone only sees its defaults (i.e: flow logs off), so only HIGH/CRITICAL fail here;
+      # lower findings are printed for review.
+      - name: Scan each module
+        run: |
+          rc=0
+          for d in modules/*/; do
+            echo "== $d"
+            trivy config --quiet "$d"
+            trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL "$d" > /dev/null || rc=1
+          done
+          exit $rc

@@ -109,6 +109,8 @@ Run these from the repo root after every change, in this order.
 | Preview | `terraform plan` | Shows what would be created (`+`), changed (`~`) or destroyed (`-`); changes nothing |
 | Apply | `terraform apply` | Really makes the changes in GCP |
 
+On every pull request, GitHub Actions runs format, validate and the trivy scans automatically ([.github/workflows/terraform-checks.yml](.github/workflows/terraform-checks.yml)); the result shows in the PR. It needs no GCP credentials and never runs `plan` or `apply`.
+
 Safer apply: save the plan you reviewed and apply exactly that plan.
 
 ```bash
