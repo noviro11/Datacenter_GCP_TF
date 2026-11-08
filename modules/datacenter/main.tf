@@ -104,6 +104,17 @@ module "firewall" {
       source_ranges = ["0.0.0.0/0"]
       log           = true
     },
+    {
+      # Cloud SQL sits behind the PSA peering, so the ingress rules above don't protect it; only the app tier
+      # may talk to the database, so the web VMs are blocked on the way out
+      name                    = "${var.env}-deny-web-to-db"
+      direction               = "EGRESS"
+      action                  = "deny"
+      protocol                = "all"
+      destination_ranges      = [local.psa_range]
+      target_service_accounts = [module.sa["web"].email]
+      log                     = true
+    },
   ]
 }
 
