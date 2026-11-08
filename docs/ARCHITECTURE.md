@@ -63,8 +63,10 @@ Prod will use `10.1.0.0/16` with the same split, so the ranges never overlap.
 | Secret Manager: generated DB password `dev-db-password`, readable by `dev-app-sa` only | Deployed (step 23) |
 | Cloud SQL: Postgres 16, private IP only (`10.2.240.3`), SSL required, KMS-encrypted, backups + point-in-time recovery, audit log flags | Deployed (step 24) |
 | VMs: hardened template + autoscaled, self-healing group per tier (web nginx :80, app API :8080), 1-3 VMs over 3 zones | Deployed (steps 25-26) |
-| Load balancers | To do (steps 27-28) |
-| Cloud Armor, private DNS, monitoring | To do (steps 29-31) |
+| Internal load balancer: app tier behind fixed private IP `10.2.2.250`; nginx forwards `/api/` to it | Deployed (step 27) |
+| External load balancer: global public IP on port 80 (HTTP only, HTTPS needs a domain), request logs | Deployed (step 28) |
+| Cloud Armor: OWASP SQL injection + XSS rules (403), rate limit 100 req/min per IP (429) | Deployed (step 29) |
+| Private DNS, monitoring | To do (steps 30-31) |
 | Prod environment + hub (NCC) | Phase 2 |
 
 ## How the code maps to the picture

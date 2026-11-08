@@ -48,6 +48,16 @@ output "instance_groups" {
   value       = { for tier, mig in module.mig : tier => mig.instance_group }
 }
 
+output "site_url" {
+  description = "Public address of the site (external load balancer)"
+  value       = "http://${module.external_lb.ip_address}"
+}
+
+output "app_lb_ip" {
+  description = "Private IP of the internal load balancer in front of the app tier"
+  value       = module.internal_lb.ip_address
+}
+
 output "psa_range" {
   description = "CIDR ipv4 range reserved for Google managed services (Cloud SQL)"
   value       = module.psa.ip_range

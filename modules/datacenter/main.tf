@@ -29,6 +29,10 @@ locals {
 
   # Zones the VMs are spread over
   zones = ["${var.region}-a", "${var.region}-b", "${var.region}-c"]
+
+  # Fixed IP of the internal load balancer in the app subnet (10.2.2.250 for dev); known before anything is
+  # created, so the web startup script can use it without a dependency loop
+  app_lb_ip = cidrhost(cidrsubnet(var.cidr, 8, local.subnets["app"]), 250)
 }
 
 module "vpc" {
@@ -159,7 +163,7 @@ module "template" {
   region                = var.region
   subnet_self_link      = module.subnet[each.key].self_link
   service_account_email = module.sa[each.key].email
-  startup_script        = file("${path.module}/startup/${each.value.startup}")
+  startup_script        = templatefile("${path.module}/startup/${each.value.startup}", { app_lb_ip = local.app_lb_ip })
 }
 
 // Self-healing, autoscaled group of VMs per tier
@@ -175,4 +179,32 @@ module "mig" {
   health_path          = each.value.health_path
 
   depends_on = [module.router_nat] // the startup scripts download packages through NAT
+}
+
+// Step 27: private entry point of the app tier, called by the web VMs
+module "internal_lb" {
+  source          = "../internal_lb"
+  name            = "${var.env}-app-ilb"
+  region          = var.region
+  network         = module.vpc.id
+  subnetwork      = module.subnet["app"].self_link
+  ip_address      = local.app_lb_ip
+  instance_group  = module.mig["app"].instance_group
+  health_check_id = module.mig["app"].health_check_id
+  port            = local.tiers["app"].port
+}
+
+// Step 29: WAF + rate limiting in front of the public entry point
+module "cloud_armor" {
+  source = "../cloud_armor"
+  name   = "${var.env}-armor"
+}
+
+// Step 28: public entry point of the site, sends visitors to the web VMs
+module "external_lb" {
+  source             = "../external_lb"
+  name               = "${var.env}-web-lb"
+  instance_group     = module.mig["web"].instance_group
+  health_check_id    = module.mig["web"].health_check_id
+  security_policy_id = module.cloud_armor.id
 }
