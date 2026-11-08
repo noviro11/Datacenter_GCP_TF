@@ -34,6 +34,15 @@ output "db_password_secret_id" {
   value       = module.db_password.secret_id
 }
 
+output "sql" {
+  description = "Cloud SQL instance name, connection name (for the Auth Proxy) and private IP"
+  value = {
+    instance_name   = module.cloud_sql.instance_name
+    connection_name = module.cloud_sql.connection_name
+    private_ip      = module.cloud_sql.private_ip
+  }
+}
+
 output "psa_range" {
   description = "CIDR ipv4 range reserved for Google managed services (Cloud SQL)"
   value       = module.psa.ip_range
