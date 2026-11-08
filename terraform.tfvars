@@ -3,8 +3,8 @@ region     = "us-central1"
 
 # Who can SSH to the VMs through IAP; prefer a group over individual users
 ssh_admins = [
+  "user:benjaminbelloeil03@gmail.com",
   # "group:datacenter-admins@example.com",
-  # "user:someone@example.com",
 ]
 
 environments = {
