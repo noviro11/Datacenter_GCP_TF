@@ -119,3 +119,11 @@ module "kms" {
   location          = var.region
   encrypter_members = { sql = var.sql_service_agent }
 }
+
+// Database password: generated, stored in Secret Manager, readable by the app tier only (web never touches the DB)
+module "db_password" {
+  source    = "../secret"
+  secret_id = "${var.env}-db-password"
+  location  = var.region
+  accessors = { app = "serviceAccount:${module.sa["app"].email}" }
+}

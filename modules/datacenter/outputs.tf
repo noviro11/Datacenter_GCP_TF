@@ -29,6 +29,11 @@ output "kms_key_id" {
   value       = module.kms.key_id
 }
 
+output "db_password_secret_id" {
+  description = "Secret Manager ID of the database password (the ID, never the value)"
+  value       = module.db_password.secret_id
+}
+
 output "psa_range" {
   description = "CIDR ipv4 range reserved for Google managed services (Cloud SQL)"
   value       = module.psa.ip_range
