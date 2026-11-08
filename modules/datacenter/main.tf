@@ -127,3 +127,16 @@ module "db_password" {
   location  = var.region
   accessors = { app = "serviceAccount:${module.sa["app"].email}" }
 }
+
+// Database: private IP from the PSA range, encrypted with the KMS key, app login with the generated password
+module "cloud_sql" {
+  source             = "../cloud_sql"
+  instance_name      = "${var.env}-sql"
+  region             = var.region
+  private_network    = module.psa.network // waits for the PSA peering
+  allocated_ip_range = module.psa.range_name
+  kms_key_id         = module.kms.key_id
+  password           = module.db_password.password
+
+  depends_on = [module.kms] // the Cloud SQL agent must have its encrypter grant before the instance is created
+}
