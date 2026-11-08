@@ -70,7 +70,7 @@ Prod will use `10.1.0.0/16` with the same split, so the ranges never overlap.
 | Private DNS zone `dev.internal.`: `db.dev.internal` (Cloud SQL), `app.dev.internal` (internal LB) | Deployed (step 30) |
 | App → DB: password read from Secret Manager as `dev-app-sa`, Postgres over SSL via `db.dev.internal` | Deployed |
 | Monitoring: uptime check every 60 s + "site down" alert; Secret Manager audit logs (read, write, admin read) + "secret read by a non-app identity" alert | Deployed (step 31) |
-| Security log bucket `security-logs` (90 days) + sink (Cloud Armor blocks, firewall denies, IAP, secret access, IAM changes) | Pending: needs `roles/logging.configWriter` |
+| Security log bucket `security-logs` (90 days) + sink (Cloud Armor blocks, firewall denies, IAP, secret access, IAM changes); readable only with `roles/logging.viewAccessor` | Deployed (step 31) |
 | Prod environment + hub (NCC) | Phase 2 |
 
 ## How the code maps to the picture
