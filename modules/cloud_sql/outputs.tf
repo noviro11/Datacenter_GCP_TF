@@ -13,6 +13,11 @@ output "private_ip" {
   value       = google_sql_database_instance.instance.private_ip_address
 }
 
+output "user_name" {
+  description = "Login used by the app tier"
+  value       = google_sql_user.user.name
+}
+
 output "database_name" {
   description = "Name of the application database"
   value       = google_sql_database.database.name

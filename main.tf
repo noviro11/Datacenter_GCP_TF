@@ -46,6 +46,14 @@ module "sql_service_agent" {
   depends_on = [module.project_services]
 }
 
+// Step 31 (project-wide): secret read audit logs, security log bucket + sink, alert on unexpected secret reads
+module "security_logging" {
+  source     = "./modules/security_logging"
+  project_id = var.project_id
+
+  depends_on = [module.project_services]
+}
+
 module "datacenter" {
   source   = "./modules/datacenter"
   for_each = var.environments

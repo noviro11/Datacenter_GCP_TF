@@ -33,6 +33,9 @@ locals {
   # Fixed IP of the internal load balancer in the app subnet (10.2.2.250 for dev); known before anything is
   # created, so the web startup script can use it without a dependency loop
   app_lb_ip = cidrhost(cidrsubnet(var.cidr, 8, local.subnets["app"]), 250)
+
+  # Private DNS domain of the environment (i.e: dev.internal.), resolvable only inside its VPC
+  dns_domain = "${var.env}.internal."
 }
 
 module "vpc" {
@@ -163,7 +166,13 @@ module "template" {
   region                = var.region
   subnet_self_link      = module.subnet[each.key].self_link
   service_account_email = module.sa[each.key].email
-  startup_script        = templatefile("${path.module}/startup/${each.value.startup}", { app_lb_ip = local.app_lb_ip })
+  startup_script = templatefile("${path.module}/startup/${each.value.startup}", {
+    app_lb_ip = local.app_lb_ip
+    secret_id = module.db_password.secret_id // the secret's name only, never its value
+    db_host   = "db.${trimsuffix(local.dns_domain, ".")}"
+    db_name   = module.cloud_sql.database_name
+    db_user   = module.cloud_sql.user_name
+  })
 }
 
 // Self-healing, autoscaled group of VMs per tier
@@ -200,6 +209,18 @@ module "cloud_armor" {
   name   = "${var.env}-armor"
 }
 
+// Step 30: internal names instead of hard-coded IPs (db.dev.internal, app.dev.internal), visible only in the VPC
+module "dns" {
+  source    = "../dns_zone"
+  zone_name = "${var.env}-internal"
+  dns_name  = local.dns_domain
+  network   = module.vpc.id
+  records = {
+    db  = module.cloud_sql.private_ip
+    app = local.app_lb_ip
+  }
+}
+
 // Step 28: public entry point of the site, sends visitors to the web VMs
 module "external_lb" {
   source             = "../external_lb"
@@ -207,4 +228,12 @@ module "external_lb" {
   instance_group     = module.mig["web"].instance_group
   health_check_id    = module.mig["web"].health_check_id
   security_policy_id = module.cloud_armor.id
+}
+
+// Step 31 (per environment): uptime check on the public site + alert when it's down
+module "monitoring" {
+  source     = "../monitoring"
+  name       = var.env
+  project_id = var.project_id
+  host       = module.external_lb.ip_address
 }

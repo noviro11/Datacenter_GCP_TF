@@ -66,7 +66,10 @@ Prod will use `10.1.0.0/16` with the same split, so the ranges never overlap.
 | Internal load balancer: app tier behind fixed private IP `10.2.2.250`; nginx forwards `/api/` to it | Deployed (step 27) |
 | External load balancer: global public IP on port 80 (HTTP only, HTTPS needs a domain), request logs | Deployed (step 28) |
 | Cloud Armor: OWASP SQL injection + XSS rules (403), rate limit 100 req/min per IP (429) | Deployed (step 29) |
-| Private DNS, monitoring | To do (steps 30-31) |
+| Private DNS zone `dev.internal.`: `db.dev.internal` (Cloud SQL), `app.dev.internal` (internal LB) | Deployed (step 30) |
+| App → DB: password read from Secret Manager as `dev-app-sa`, Postgres over SSL via `db.dev.internal` | Deployed |
+| Monitoring: uptime check every 60 s + "site down" alert; Secret Manager audit logs (read, write, admin read) + "secret read by a non-app identity" alert | Deployed (step 31) |
+| Security log bucket `security-logs` (90 days) + sink (Cloud Armor blocks, firewall denies, IAP, secret access, IAM changes) | Pending: needs `roles/logging.configWriter` |
 | Prod environment + hub (NCC) | Phase 2 |
 
 ## How the code maps to the picture
