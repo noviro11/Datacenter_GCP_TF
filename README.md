@@ -36,6 +36,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 ├── outputs.tf            # what `terraform output` shows
 ├── versions.tf           # Terraform + provider versions, GCS state backend
 ├── docs/                 # architecture doc + diagram
+├── scripts/check.sh      # runs every check below in one command
 └── modules/
     ├── datacenter/       # assembles every block below into one environment
     ├── vpc/              # the private network
@@ -99,7 +100,21 @@ terraform init
 
 ## Everyday workflow
 
-Run these from the repo root after every change, in this order.
+Run all the checks in one command before opening a PR:
+
+```bash
+./scripts/check.sh
+```
+
+It runs format, validate, the trivy scan of the whole repo and of each module, prints PASS/FAIL per check with the details of any failure, and exits with 1 if anything failed. No GCP access needed.
+
+Add `--plan` to also run a `terraform plan` (needs the gcloud login; it never applies anything):
+
+```bash
+./scripts/check.sh --plan
+```
+
+The individual commands, if you want to run them one by one, from the repo root and in this order:
 
 | Step | Command | What it does |
 |---|---|---|
