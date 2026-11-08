@@ -22,7 +22,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 | Secret Manager: generated DB password | Deployed |
 | Cloud SQL: Postgres 16, private IP only, SSL, KMS, backups | Deployed |
 | VMs + autoscaling (MIG): no public IP, Shielded VM, OS Login, own service account per tier | Deployed |
-| Internal + external load balancers, Cloud Armor | To do |
+| Internal load balancer (web → app, fixed IP `10.2.2.250`), external load balancer (public, HTTP only), Cloud Armor (OWASP SQLi/XSS + 100 req/min per IP) | Deployed |
 | Private DNS, logs + monitoring | To do |
 | `prod` environment + hub (NCC) | Phase 2 |
 
@@ -161,7 +161,7 @@ trivy config --include-non-failures modules/cloud_sql
 
 | Command | What it shows / does |
 |---|---|
-| `terraform output datacenters` | Per environment: VPC, subnets, service accounts, KMS key, secret ID, Cloud SQL private IP |
+| `terraform output datacenters` | Per environment: site URL, VPC, subnets, service accounts, KMS key, secret ID, Cloud SQL private IP, internal LB IP |
 | `terraform state list` | Every resource Terraform manages |
 | `terraform plan -target='module.datacenter["dev"]'` | Preview changes for one environment only |
 | `terraform destroy` | Deletes everything in the state (only on purpose, e.g. after a demo) |
