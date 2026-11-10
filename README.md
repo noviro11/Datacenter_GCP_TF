@@ -1,6 +1,6 @@
 # GCP Datacenter in Terraform
 
-A full 3-tier datacenter (web → app → database) on Google Cloud, built entirely from Terraform code. Each environment (`dev`, later `prod`) is a complete copy in its own VPC, secure by default: no VM has a public IP, all incoming traffic is denied unless explicitly allowed, and the database is only reachable over a private link.
+A full 3-tier datacenter (web → app → database) on Google Cloud, built entirely from Terraform code. Each environment (`dev`, `qa`, `prod`) is a complete copy in its own VPC, secure by default: no VM has a public IP, all incoming traffic is denied unless explicitly allowed, and the database is only reachable over a private link.
 
 - GCP project: `terraform-datacenter-511721`
 - Region: `us-central1`
@@ -16,17 +16,19 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 
 | Piece | Status |
 |---|---|
-| APIs, VPC, 3 subnets, firewall, service accounts, Cloud NAT, PSA range | Deployed |
-| IAP access list (`ssh_admins`) | Deployed, list empty (nobody can SSH yet) |
+| APIs, VPC, web + app subnets, firewall, service accounts, Cloud NAT, PSA range | Deployed (the unused data subnet was removed from the code; the next apply deletes it) |
+| IAP access list (`ssh_admins`) | Deployed, one admin account |
 | KMS key (CMEK, 90-day rotation) | Deployed |
 | Secret Manager: generated DB password | Deployed |
 | Cloud SQL: Postgres 16, private IP only, SSL, KMS, backups | Deployed |
 | VMs + autoscaling (MIG): no public IP, Shielded VM, OS Login, own service account per tier | Deployed |
 | Internal load balancer (web → app, fixed IP `10.2.2.250`), external load balancer (public, HTTP only), Cloud Armor (OWASP SQLi/XSS + 100 req/min per IP) | Deployed |
 | Private DNS: `db.dev.internal`, `app.dev.internal` | Deployed |
+| Public DNS: `dev.` / `qa.` / `prod.<domain>`, DNSSEC-signed (why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#private-and-public-dns)) | In code, waiting for a domain (`public_domain`) |
 | App → DB: the API reads the password from Secret Manager and connects over SSL; demo page shows the live path | Deployed |
 | Monitoring: uptime check on the site + "site down" alert; Secret Manager audit logs + "unexpected secret read" alert | Deployed |
 | Security log bucket `security-logs` (90 days) + sink | Deployed (reading it needs `roles/logging.viewAccessor`) |
+| `qa` environment (`10.3.0.0/16`) | In code, not applied yet |
 | `prod` environment + hub (NCC) | Phase 2 |
 
 ## Repository layout
@@ -43,7 +45,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 └── modules/
     ├── datacenter/       # assembles every block below into one environment
     ├── vpc/              # the private network
-    ├── subnet/           # web / app / data subnets
+    ├── subnet/           # web / app subnets
     ├── service_account/  # one identity per tier (dev-web-sa, dev-app-sa)
     ├── firewall/         # deny all by default + targeted allow rules
     ├── router_nat/       # outbound-only internet for web and app
@@ -51,6 +53,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
     ├── kms_key/          # encryption key for the database
     ├── secret/           # generated DB password in Secret Manager
     ├── cloud_sql/        # the database
+    ├── public_dns/       # public site names dev./qa./prod.<domain> (root, once per project)
     ├── project_services/ # turns on the GCP APIs (root, once per project)
     ├── iap_access/       # who can SSH through IAP (root, once per project)
     └── service_identity/ # Google's Cloud SQL agent (root, once per project)
@@ -166,6 +169,7 @@ trivy config --include-non-failures modules/cloud_sql
 | Command | What it shows / does |
 |---|---|
 | `terraform output datacenters` | Per environment: site URL, VPC, subnets, service accounts, KMS key, secret ID, Cloud SQL private IP, internal LB IP |
+| `terraform output public_dns` | Name servers to set at the registrar and the public address of each environment (once `public_domain` is set) |
 | `terraform state list` | Every resource Terraform manages |
 | `terraform plan -target='module.datacenter["dev"]'` | Preview changes for one environment only |
 | `terraform destroy` | Deletes everything in the state (only on purpose, e.g. after a demo) |
@@ -177,13 +181,12 @@ trivy config --include-non-failures modules/cloud_sql
 | `project_id` | GCP project everything is deployed to |
 | `region` | Region for subnets, KMS, Cloud SQL, VMs |
 | `ssh_admins` | Who can SSH to the VMs through IAP, e.g. `"group:datacenter-admins@example.com"`; empty = nobody. Prefer a group |
+| `public_domain` | Domain we own for the public site names (`dev.<domain>`, `qa.<domain>`, `prod.<domain>`); unset = no public DNS zone |
 | `environments` | One entry per environment: its `cidr` (must not overlap with another environment) and optional `flow_logs` settings |
 
 ### Adding an environment
 
-`prod` is already written in `terraform.tfvars`, commented out. Uncommenting it builds a second complete datacenter (`prod-vpc`, `prod-sql-...`) from the same code on `10.1.0.0/16`. Before doing it for real, make prod stricter: `deletion_protection = true` and `availability_type = "REGIONAL"` on Cloud SQL.
-
-To prove the modularity without creating anything, add a `qa` entry and run `terraform plan` only.
+`qa` (`10.3.0.0/16`) and `prod` (`10.1.0.0/16`) are already written in `terraform.tfvars`, commented out. Uncommenting one builds another complete datacenter (`qa-vpc`, `qa-sql-...`) from the same code; a `plan` with `qa` on shows the full copy. Before building prod for real, make it stricter: `deletion_protection = true` and `availability_type = "REGIONAL"` on Cloud SQL.
 
 ## Things that surprise people
 
