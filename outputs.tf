@@ -14,3 +14,11 @@ output "datacenters" {
     }
   }
 }
+
+output "public_dns" {
+  description = "Public DNS: name servers to set at the registrar and the site address of each environment (null when public_domain is not set)"
+  value = var.public_domain == null ? null : {
+    name_servers = module.public_dns[0].name_servers
+    sites        = { for env in keys(module.datacenter) : env => "http://${env}.${var.public_domain}" }
+  }
+}

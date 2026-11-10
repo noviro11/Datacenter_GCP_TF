@@ -48,6 +48,11 @@ output "instance_groups" {
   value       = { for tier, mig in module.mig : tier => mig.instance_group }
 }
 
+output "site_ip" {
+  description = "Public IP of the external load balancer (target of the environment's public DNS record)"
+  value       = module.external_lb.ip_address
+}
+
 output "site_url" {
   description = "Public address of the site (external load balancer)"
   value       = "http://${module.external_lb.ip_address}"

@@ -20,7 +20,7 @@ module "project_services" {
     "sqladmin.googleapis.com",             # Cloud SQL
     "secretmanager.googleapis.com",        # DB password secret
     "cloudkms.googleapis.com",             # encryption keys (CMEK)
-    "dns.googleapis.com",                  # private DNS zone
+    "dns.googleapis.com",                  # private DNS zones + public DNS zone
     "iap.googleapis.com",                  # SSH through IAP
     "logging.googleapis.com",              # log sink
     "monitoring.googleapis.com",           # uptime checks, alerts
@@ -64,6 +64,19 @@ module "datacenter" {
   cidr              = each.value.cidr
   flow_logs         = each.value.flow_logs
   sql_service_agent = module.sql_service_agent.member
+
+  depends_on = [module.project_services]
+}
+
+// Public names of the sites (dev.<domain>, qa.<domain>, prod.<domain>), once per project because the domain is shared;
+// only built when public_domain is set, since it needs a domain we own
+module "public_dns" {
+  source = "./modules/public_dns"
+  count  = var.public_domain == null ? 0 : 1
+
+  zone_name = "public-${replace(var.public_domain, ".", "-")}"
+  dns_name  = "${var.public_domain}."
+  records   = { for env, dc in module.datacenter : env => dc.site_ip }
 
   depends_on = [module.project_services]
 }

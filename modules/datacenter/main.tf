@@ -1,9 +1,8 @@
 locals {
   # Tier name => subnet number inside var.cidr (10.2.0.0/16 + 1 => 10.2.1.0/24)
   subnets = {
-    web  = 1
-    app  = 2
-    data = 3
+    web = 1
+    app = 2
   }
 
   # Tier name => project roles for that tier's service account
