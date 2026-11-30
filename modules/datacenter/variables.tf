@@ -76,3 +76,19 @@ variable "notification_channels" {
   type        = list(string)
   default     = []
 }
+
+variable "site_ip" {
+  description = "Reserved global public IP of this environment's site (from the root, so every environment can link to the others)"
+  type        = string
+}
+
+variable "sites" {
+  description = "Every environment's site, for the demo page's switcher and comparison: env => { url, cidr, vms, sql }"
+  type = map(object({
+    url  = string
+    cidr = string
+    vms  = object({ machine_type = string, min_replicas = number, max_replicas = number })
+    sql  = object({ tier = string, availability_type = string, deletion_protection = bool })
+  }))
+  default = {}
+}

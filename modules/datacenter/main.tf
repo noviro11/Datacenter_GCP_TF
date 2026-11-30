@@ -201,6 +201,7 @@ module "template" {
       app_subnet = cidrsubnet(var.cidr, 8, local.subnets["app"])
       psa_range  = local.psa_range
       app_lb_ip  = local.app_lb_ip
+      sites      = var.sites
     })
     secret_id = module.db_password.secret_id // the secret's name only, never its value
     db_host   = "db.${trimsuffix(local.dns_domain, ".")}"
@@ -265,6 +266,7 @@ module "external_lb" {
   instance_group     = module.mig["web"].instance_group
   health_check_id    = module.mig["web"].health_check_id
   security_policy_id = module.cloud_armor.id
+  ip_address         = var.site_ip
   domain             = var.domain
   https_redirect     = var.https_redirect
 }
