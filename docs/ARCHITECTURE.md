@@ -2,7 +2,7 @@
 
 ![GCP datacenter architecture](architecture.svg)
 
-The diagram shows one environment (`dev`) at the end of Phase 1, drawn the way Google Cloud reference architectures are drawn. There are three environments, `dev`, `qa` and `prod`, and each one is a complete copy of this picture in its own VPC, built from the same code.
+The diagram shows one environment (`dev`) and the Phase 2 admin hub, drawn the way Google Cloud reference architectures are drawn. There are three environments, `dev`, `qa` and `prod`, and each one is a complete copy of this picture in its own VPC, built from the same code.
 
 ## How a request flows
 The numbers match the blue badges in the diagram.
@@ -99,14 +99,16 @@ A public DNS zone was in the code to get a name for the site, mainly because **H
 It follows Google Cloud's architecture diagram conventions:
 - **Grey frame**: Google Cloud. **White frame**: our project.
 - **Dashed blue frame**: the region (`us-central1`).
-- **Green frame**: the VPC network. **Dashed green frames**: subnets; the VMs inside get their IPs from the subnet's range.
+- **Green frames**: VPC networks: `dev-vpc` (the environment) and, on the left, the hub VPC with the bastion. **Dashed green frames**: subnets; the VMs inside get their IPs from the subnet's range.
 - **Yellow frame**: a network run by Google. Cloud SQL lives there, and we reach it through the PSA peering.
 - **Cards with a blue hexagon**: Google Cloud products. **Grey circles**: people.
 - Cards **outside the region** are global (site name, external load balancer, Cloud Armor, IAP) or project-wide (Monitoring, Logging).
 - **Solid blue arrows with numbers**: a visitor's request, in order (see "How a request flows").
-- **Dashed purple arrows**: admin access through IAP. It ends at the VMs and gives no access to the database by itself.
+- **Dashed purple arrows**: admin access through IAP, straight to the VMs or to the hub bastion. It ends at the VMs and gives no access to the database by itself.
   - Note: an admin logged in to an app VM acts with that VM's identity (`dev-app-sa`), which can read the DB password. Keep `ssh_admins` small; every IAP connection is logged.
+- **Solid green lines with dots**: Network Connectivity Center spoke links. The hub VPC is the center, every environment an edge (qa and prod attach the same way as dev).
 - **Dotted grey lines**: "attached to" (Cloud Armor on the load balancer) or "encrypts" (KMS on Cloud SQL).
+- **Grey "Phase 2" pill**: in the code, not deployed yet.
 
 ## Status
 | Piece | Status |
