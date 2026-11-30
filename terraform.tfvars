@@ -26,6 +26,7 @@ environments = {
       interval = "INTERVAL_5_MIN"
       metadata = "INCLUDE_ALL_METADATA"
     }
+    https_redirect = true # certificate ACTIVE since 2026-11-29: port 80 now only redirects to HTTPS
   }
 
   /*

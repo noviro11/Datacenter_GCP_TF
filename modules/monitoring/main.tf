@@ -5,8 +5,10 @@ resource "google_monitoring_uptime_check_config" "site" {
   period       = "60s"
 
   http_check {
-    path = "/"
-    port = 80
+    path         = "/"
+    port         = var.https ? 443 : 80
+    use_ssl      = var.https
+    validate_ssl = var.https // an expired or wrong certificate also counts as "down"
   }
 
   monitored_resource {
@@ -20,6 +22,11 @@ resource "google_monitoring_uptime_check_config" "site" {
   // The page must really be ours, not just any 200
   content_matchers {
     content = var.expected_content
+  }
+
+  // Google refuses to delete a check an alert policy still uses: build the new one, move the alert, then delete
+  lifecycle {
+    create_before_destroy = true
   }
 }
 
@@ -49,6 +56,6 @@ resource "google_monitoring_alert_policy" "site_down" {
   notification_channels = var.notification_channels
 
   documentation {
-    content = "The public site of ${var.name} (http://${var.host}) failed the uptime check. Check the external load balancer, the web MIG health and Cloud Armor."
+    content = "The public site of ${var.name} (${var.https ? "https" : "http"}://${var.host}) failed the uptime check. Check the external load balancer, the web MIG health and Cloud Armor."
   }
 }
