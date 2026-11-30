@@ -16,6 +16,19 @@
   :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   .wrap { max-width: 760px; margin: 0 auto; padding: 0 24px; }
 
+  /* Environment bar: the room sees which environment is on screen (dev blue, qa amber, prod red) */
+  body { border-top: 4px solid var(--env, #5a6577); }
+  body[data-env="dev"] { --env: #1a73e8; } body[data-env="qa"] { --env: #e8a000; } body[data-env="prod"] { --env: #d93025; }
+
+  /* Icon row: the same Google Cloud icons as the architecture diagram; each turns green when its layer answers */
+  .flow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0 6px; margin: 32px 0 8px; position: relative; }
+  .flow::before { content: ""; position: absolute; left: 8.33%; right: 8.33%; top: 23px; height: 2px; background: var(--rule); }
+  .node { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 13px; color: var(--muted); line-height: 1.3; }
+  .node svg { width: 48px; height: 48px; color: #4285f4; background: #fff; } /* no color transition: Chrome would not repaint the icons */
+  .node.ok svg { color: var(--ok); } .node.fail svg { color: var(--bad); }
+  .node.ok { color: var(--ink); }
+  .node .short { display: none; }
+
   header { border-bottom: 1px solid var(--rule); }
   header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
   .name { font-weight: 700; font-size: 18px; }
@@ -54,10 +67,19 @@
   ul.safe li { margin: 6px 0; }
 
   footer { border-top: 1px solid var(--rule); padding: 20px 0 40px; color: var(--muted); font-size: 14px; }
-  @media (max-width: 560px) { .name { font-size: 16px; } .switch a { padding: 6px 12px; } ol.path li { grid-template-columns: 1fr; } .live { grid-column: 1; grid-row: auto; text-align: left; } }
+  @media (max-width: 560px) { .node .long { display: none; } .node .short { display: inline; } .node svg { width: 36px; height: 36px; } .flow::before { top: 17px; } .node { font-size: 11px; } .name { font-size: 16px; } .switch a { padding: 6px 12px; } ol.path li { grid-template-columns: 1fr; } .live { grid-column: 1; grid-row: auto; text-align: left; } }
 </style>
 </head>
-<body>
+<body data-env="${env}">
+
+<!-- Icons in the architecture diagram's style; each hexagon takes its node's color (currentColor) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-user" viewBox="-16 -16 32 32"><circle r="15" fill="currentColor"/><g fill="#fff"><circle cy="-4" r="4.2"/><path d="M-8.5 9C-8.5 3.5 -4.8 1.5 0 1.5C4.8 1.5 8.5 3.5 8.5 9Z"/></g></symbol>
+  <symbol id="i-armor" viewBox="-16 -16 32 32"><polygon points="16,0 8,13.9 -8,13.9 -16,0 -8,-13.9 8,-13.9" fill="currentColor"/><path d="M0 -8L7 -5V0.5C7 4.5 4 7.5 0 9C-4 7.5 -7 4.5 -7 0.5V-5Z" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M-3 0.5L-0.8 3L3.5 -2" fill="none" stroke="#fff" stroke-width="1.6"/></symbol>
+  <symbol id="i-vm" viewBox="-16 -16 32 32"><polygon points="16,0 8,13.9 -8,13.9 -16,0 -8,-13.9 8,-13.9" fill="currentColor"/><rect x="-6.5" y="-6.5" width="13" height="13" rx="1" fill="none" stroke="#fff" stroke-width="1.6"/><rect x="-3" y="-3" width="6" height="6" fill="#fff"/></symbol>
+  <symbol id="i-lb" viewBox="-16 -16 32 32"><polygon points="16,0 8,13.9 -8,13.9 -16,0 -8,-13.9 8,-13.9" fill="currentColor"/><path d="M0 -4L-6 5M0 -4V5M0 -4L6 5" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#fff"><circle cy="-5.5" r="2.4"/><circle cx="-6" cy="6" r="2"/><circle cy="6" r="2"/><circle cx="6" cy="6" r="2"/></g></symbol>
+  <symbol id="i-sql" viewBox="-16 -16 32 32"><polygon points="16,0 8,13.9 -8,13.9 -16,0 -8,-13.9 8,-13.9" fill="currentColor"/><g fill="none" stroke="#fff" stroke-width="1.6"><ellipse cy="-5.5" rx="7" ry="2.6"/><path d="M-7 -5.5V5.5A7 2.6 0 0 0 7 5.5V-5.5M-7 0A7 2.6 0 0 0 7 0"/></g></symbol>
+</svg>
 
 <header>
   <div class="wrap">
@@ -70,6 +92,15 @@
   <h1>Recorrido de una solicitud en ${env}</h1>
   <p class="lead">Cada visita pasa por estas capas, en orden, hasta la base de datos. Los datos son en vivo: muestran los servidores que te respondieron.</p>
   <button id="go">Enviar solicitud</button>
+
+  <div class="flow" aria-hidden="true">
+    <div class="node" id="d-you"><svg><use href="#i-user"/></svg>Tú</div>
+    <div class="node" id="d-edge"><svg><use href="#i-armor"/></svg>Cloud Armor</div>
+    <div class="node" id="d-web"><svg><use href="#i-vm"/></svg>Web</div>
+    <div class="node" id="d-ilb"><svg><use href="#i-lb"/></svg><span class="long">Balanceador interno</span><span class="short">LB interno</span></div>
+    <div class="node" id="d-app"><svg><use href="#i-vm"/></svg>Aplicación</div>
+    <div class="node" id="d-db"><svg><use href="#i-sql"/></svg>Base de datos</div>
+  </div>
 
   <ol class="path">
     <li id="s-you"><span class="step">Tú</span><span class="what">Tu navegador, desde internet</span><span class="live" id="l-you"></span></li>
@@ -116,7 +147,11 @@
     byId("switch").appendChild(a);
   });
 
-  function set(id, ok, text) { byId("s-" + id).className = ok ? "ok" : "fail"; byId("l-" + id).innerHTML = text; }
+  function set(id, ok, text) {
+    byId("s-" + id).className = ok ? "ok" : "fail";
+    byId("d-" + id).className = "node " + (ok ? "ok" : "fail");
+    byId("l-" + id).innerHTML = text;
+  }
   function timed(url) {
     var t0 = performance.now();
     return fetch(url, { cache: "no-store" }).then(function (r) {
@@ -127,7 +162,7 @@
 
   function run() {
     var go = byId("go"); go.disabled = true;
-    ["you", "edge", "web", "ilb", "app", "db"].forEach(function (k) { byId("s-" + k).className = ""; byId("l-" + k).textContent = ""; });
+    ["you", "edge", "web", "ilb", "app", "db"].forEach(function (k) { byId("s-" + k).className = ""; byId("d-" + k).className = "node"; byId("l-" + k).textContent = ""; });
     var https = location.protocol === "https:";
     set("you", https, https ? "Conexión cifrada (HTTPS)" : "Sin cifrar (HTTP)");
     var web = timed("/web.json").then(function (r) {
