@@ -29,9 +29,10 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 | App → DB: the API reads the password from Secret Manager and connects over SSL; demo page shows the live path | Deployed |
 | Monitoring: uptime check on the site (HTTPS, certificate validated, once `https_redirect` is on) + "site down" alert; Secret Manager audit logs + "unexpected secret read" alert | Deployed |
 | Security log bucket `security-logs` (90 days) + sink | Deployed (reading it needs `roles/logging.viewAccessor`) |
-| `qa` environment (`10.3.0.0/16`) | In code, not applied yet |
-| `prod` environment: HA Cloud SQL (`REGIONAL`), deletion protection, `e2-small` VMs, 2-5 per tier | In code, commented out in `terraform.tfvars` |
-| Phase 2 hub: `hub-vpc` + IAP-only bastion (CMEK disk), NCC star (hub = center, each environment = edge, so dev and prod never talk) | In code, commented out (`hub` in `terraform.tfvars`) |
+| `qa` environment (`10.3.0.0/16`) | Deployed: https://8-233-27-97.sslip.io |
+| `prod` environment: HA Cloud SQL (`REGIONAL`), deletion protection, `e2-small` VMs, 2-5 per tier | Deployed: https://34-8-34-155.sslip.io |
+| Phase 2 hub: `hub-vpc` + IAP-only bastion (CMEK disk), NCC star (hub = center, each environment = edge, so dev and prod never talk) | Deployed (bastion `hub-bastion`, isolation tested) |
+| Demo site on every environment: "How it works", "Live request", "Security" (live Cloud Armor tests), "Admin view" | Deployed; source in `modules/datacenter/startup/index.html` |
 
 ## Repository layout
 
@@ -193,6 +194,19 @@ trivy config --include-non-failures modules/cloud_sql
 ### Adding an environment
 
 `qa` (`10.3.0.0/16`) and `prod` (`10.1.0.0/16`) are already written in `terraform.tfvars`, commented out. Uncommenting one builds another complete datacenter (`qa-vpc`, `qa-sql-...`) from the same code; a `plan` with `qa` on shows the full copy. The `prod` entry already carries the stricter settings (HA database with deletion protection, bigger VMs, 2 minimum).
+
+### The demo site
+
+Every environment serves the same site, filled in by Terraform with that environment's facts (`modules/datacenter/startup/index.html`; no secrets in it). Four views, switched with the tabs (or `#overview`, `#live`, `#security`, `#admin` in the URL):
+
+| View | What it shows |
+|---|---|
+| How it works | Clickable architecture: what each piece does, why it's there, which module builds it; the environments and their ranges |
+| Live request | The real path of your request (web VM, app VM, Cloud SQL) with timings, and a "send 20 requests" test showing which VMs answer |
+| Security | The protection layers, and live XSS / SQL injection tests that Cloud Armor blocks with 403 |
+| Admin view | How admins get in (IAP, bastion, NCC), who can do what, the network plan, how a change reaches prod |
+
+The page only explains and reads; it can't change anything. To preview it locally, render the template with any values (see the `templatefile` call in `modules/datacenter/main.tf`).
 
 ### Phase 2: hub and bastion
 

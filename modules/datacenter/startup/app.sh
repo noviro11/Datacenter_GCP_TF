@@ -1,6 +1,6 @@
 #!/bin/bash
 # App tier: a minimal API on port 8080. Runs at every boot.
-# Terraform template: secret_id, db_host, db_name and db_user are filled in by templatefile().
+# Terraform template: secret_id, db_host, db_name, db_user and env are filled in by templatefile().
 # No secrets here: only the secret's NAME; the password is read from Secret Manager at runtime, as dev-app-sa.
 set -euo pipefail
 
@@ -23,9 +23,23 @@ SECRET_ID = "${secret_id}"
 DB_HOST = "${db_host}"
 DB_NAME = "${db_name}"
 DB_USER = "${db_user}"
+ENV = "${env}"
 
 METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
 _password = None  # kept in memory only, never written to disk or returned
+
+
+def zone():
+    # e.g. projects/123/zones/us-central1-b -> us-central1-b (shown on the demo page)
+    try:
+        req = urllib.request.Request("http://metadata.google.internal/computeMetadata/v1/instance/zone", headers={"Metadata-Flavor": "Google"})
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            return resp.read().decode().rsplit("/", 1)[-1]
+    except Exception:
+        return "unknown"
+
+
+ZONE = zone()
 
 
 def get_json(url, headers):
@@ -68,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/db":
             status, body = db_status()
         else:
-            body = {"tier": "app", "host": socket.gethostname()}
+            body = {"tier": "app", "env": ENV, "host": socket.gethostname(), "zone": ZONE}
         data = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")

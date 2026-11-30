@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCP Datacenter · ${env}</title>
+<!-- Terraform template (templatefile): only env, region, cidr, web_subnet, app_subnet, psa_range and app_lb_ip are
+     filled in. No secrets. The JavaScript avoids template literals so Terraform leaves it untouched. -->
+<style>
+  :root {
+    --blue: #1a73e8; --blue-soft: #e8f0fe; --green: #188038; --green-soft: #e6f4ea; --red: #d93025; --red-soft: #fce8e6;
+    --yellow-soft: #fef7e0; --purple: #a142f4; --grey-50: #f8f9fa; --grey-100: #f1f3f4; --grey-300: #dadce0;
+    --grey-600: #5f6368; --grey-900: #202124; --env: #1a73e8; --radius: 12px;
+    --shadow: 0 1px 2px rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Google Sans", Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--grey-900); background: var(--grey-50); }
+  a { color: var(--blue); }
+  code, .mono { font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+
+  /* Top bar + tabs */
+  header { background: #fff; box-shadow: var(--shadow); position: sticky; top: 0; z-index: 10; }
+  .bar { max-width: 1120px; margin: 0 auto; padding: 14px 24px 0; display: flex; align-items: center; gap: 12px; }
+  .bar h1 { font-size: 20px; font-weight: 500; margin: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 16px; font-size: 13px; font-weight: 600; color: #fff; background: var(--env); text-transform: uppercase; letter-spacing: .4px; }
+  .bar .proto { margin-left: auto; font-size: 13px; color: var(--grey-600); display: flex; align-items: center; gap: 6px; }
+  nav { max-width: 1120px; margin: 0 auto; padding: 0 12px; display: flex; gap: 4px; overflow-x: auto; }
+  nav a { padding: 14px 14px 12px; text-decoration: none; color: var(--grey-600); font-weight: 500; font-size: 14px; border-bottom: 3px solid transparent; white-space: nowrap; }
+  nav a.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 64px; }
+  section.view { display: none; } section.view.active { display: block; }
+  h2 { font-size: 28px; font-weight: 400; margin: 0 0 6px; }
+  h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+  p.lead { color: var(--grey-600); font-size: 16px; margin: 0 0 24px; max-width: 760px; line-height: 1.5; }
+  .card { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
+  .grid { display: grid; gap: 16px; }
+  .g4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+  .muted { color: var(--grey-600); }
+  .small { font-size: 13px; }
+
+  /* Stats */
+  .stat b { display: block; font-size: 30px; font-weight: 400; color: var(--blue); }
+  .stat span { color: var(--grey-600); font-size: 14px; }
+
+  /* Architecture diagram (clickable) */
+  .arch { display: grid; grid-template-columns: 1fr 320px; gap: 16px; margin: 24px 0; }
+  @media (max-width: 860px) { .arch { grid-template-columns: 1fr; } }
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .node { cursor: pointer; }
+  .node rect.box { fill: #fff; stroke: var(--grey-300); transition: stroke .15s, fill .15s; }
+  .node:hover rect.box, .node.sel rect.box { stroke: var(--blue); stroke-width: 2; fill: var(--blue-soft); }
+  .node text { font-size: 13px; font-weight: 600; fill: var(--grey-900); }
+  .node text.sub { font-size: 11px; font-weight: 400; fill: var(--grey-600); }
+  .flow { stroke: var(--blue); stroke-width: 2; fill: none; stroke-dasharray: 6 6; animation: dash 1.2s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -24; } }
+  .panel h3 { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+  .panel dl { margin: 12px 0 0; } .panel dt { font-size: 12px; font-weight: 600; color: var(--grey-600); text-transform: uppercase; letter-spacing: .5px; margin-top: 12px; }
+  .panel dd { margin: 4px 0 0; line-height: 1.5; }
+
+  /* Environments strip */
+  .envs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .env { border-radius: var(--radius); padding: 14px 16px; background: #fff; box-shadow: var(--shadow); border-top: 4px solid var(--c); }
+  .env b { display: block; font-size: 16px; } .env .mono { color: var(--grey-600); }
+  .env.here { outline: 2px solid var(--c); }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--grey-100); color: var(--grey-600); margin-top: 6px; }
+
+  /* Live request stepper */
+  .steps { position: relative; }
+  .step { display: grid; grid-template-columns: 40px 1fr auto; gap: 14px; align-items: center; background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 18px; margin-bottom: 26px; position: relative; }
+  .step:not(:last-of-type)::after { content: ""; position: absolute; left: 37px; bottom: -26px; height: 26px; border-left: 2px dashed var(--grey-300); }
+  .step .ico { width: 40px; height: 40px; }
+  .step b { display: block; } .step .muted { font-size: 13px; }
+  .status { font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 14px; background: var(--grey-100); color: var(--grey-600); white-space: nowrap; }
+  .status.ok { background: var(--green-soft); color: var(--green); } .status.bad { background: var(--red-soft); color: var(--red); }
+  .via { position: absolute; left: 60px; bottom: -21px; font-size: 12px; color: var(--grey-600); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 20px; padding: 10px 20px; font: inherit; font-weight: 500; font-size: 14px; cursor: pointer; background: var(--blue); color: #fff; }
+  .btn.outline { background: #fff; color: var(--blue); border: 1px solid var(--grey-300); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .bars .row { display: grid; grid-template-columns: 170px 1fr 36px; gap: 10px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .bars .track { background: var(--grey-100); border-radius: 6px; height: 14px; overflow: hidden; }
+  .bars .fill { height: 100%; background: var(--blue); border-radius: 6px; transition: width .4s; }
+  .bars .fill.app { background: var(--green); }
+
+  /* Security layers */
+  .layers { counter-reset: layer; }
+  .layer { display: grid; grid-template-columns: 34px 1fr; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--grey-100); }
+  .layer:last-child { border-bottom: 0; }
+  .layer::before { counter-increment: layer; content: counter(layer); width: 30px; height: 30px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-weight: 700; display: grid; place-items: center; }
+  .layer b { display: block; margin-bottom: 2px; } .layer span { color: var(--grey-600); font-size: 14px; line-height: 1.45; }
+  .test { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--grey-100); }
+  .test:last-of-type { border-bottom: 0; }
+  .test code { background: var(--grey-100); padding: 2px 6px; border-radius: 4px; word-break: break-all; }
+
+  /* Admin */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--grey-600); text-transform: uppercase; letter-spacing: .5px; padding: 8px 10px; border-bottom: 1px solid var(--grey-300); }
+  td { padding: 10px; border-bottom: 1px solid var(--grey-100); vertical-align: top; }
+  .cmd { display: flex; align-items: center; gap: 8px; background: var(--grey-900); color: #e8eaed; border-radius: 8px; padding: 10px 12px; margin: 8px 0 16px; }
+  .cmd code { flex: 1; color: #e8eaed; overflow-x: auto; white-space: nowrap; }
+  .cmd button { border: 0; background: #3c4043; color: #e8eaed; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+  .path { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }
+  .pill { padding: 6px 12px; border-radius: 16px; background: #fff; border: 1px solid var(--grey-300); font-size: 13px; font-weight: 500; }
+  .pill.purple { border-color: var(--purple); color: var(--purple); }
+  .arrow { color: var(--grey-600); }
+  .note { background: var(--yellow-soft); border-radius: 8px; padding: 12px 14px; font-size: 14px; line-height: 1.45; }
+  footer { text-align: center; color: var(--grey-600); font-size: 12px; padding: 0 24px 32px; }
+</style>
+</head>
+<body>
+
+<!-- Product icons (same style as the architecture diagram) -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="hex" viewBox="-16 -16 32 32"><polygon points="16,0 8,13.9 -8,13.9 -16,0 -8,-13.9 8,-13.9" fill="#4285F4"/></symbol>
+    <symbol id="i-vm" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><rect x="-6.5" y="-6.5" width="13" height="13" rx="1" fill="none" stroke="#fff" stroke-width="1.6"/><rect x="-3" y="-3" width="6" height="6" fill="#fff"/></symbol>
+    <symbol id="i-lb" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><path d="M0 -4L-6 5M0 -4V5M0 -4L6 5" stroke="#fff" stroke-width="1.6" fill="none"/><g fill="#fff"><circle cy="-5.5" r="2.4"/><circle cx="-6" cy="6" r="2"/><circle cy="6" r="2"/><circle cx="6" cy="6" r="2"/></g></symbol>
+    <symbol id="i-armor" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><path d="M0 -8L7 -5V0.5C7 4.5 4 7.5 0 9C-4 7.5 -7 4.5 -7 0.5V-5Z" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M-3 0.5L-0.8 3L3.5 -2" fill="none" stroke="#fff" stroke-width="1.6"/></symbol>
+    <symbol id="i-sql" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><g fill="none" stroke="#fff" stroke-width="1.6"><ellipse cy="-5.5" rx="7" ry="2.6"/><path d="M-7 -5.5V5.5A7 2.6 0 0 0 7 5.5V-5.5M-7 0A7 2.6 0 0 0 7 0"/></g></symbol>
+    <symbol id="i-secret" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><rect x="-8.5" y="-4.5" width="17" height="9" rx="2" fill="none" stroke="#fff" stroke-width="1.6"/><g fill="#fff"><circle cx="-4.3" r="1.4"/><circle r="1.4"/><circle cx="4.3" r="1.4"/></g></symbol>
+    <symbol id="i-kms" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><circle cx="-3.5" r="3.6"/><path d="M0 0H8M5 0V3.2M7.6 0V2.4"/></g></symbol>
+    <symbol id="i-iap" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><rect x="-6" y="-1" width="12" height="8.5" rx="1.2" fill="#fff"/><path d="M-3.6 -1V-3.8A3.6 3.6 0 0 1 3.6 -3.8V-1" fill="none" stroke="#fff" stroke-width="1.6"/></symbol>
+    <symbol id="i-nat" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><circle r="2.2" fill="#fff"/><path d="M2.5 -2.5L7 -7M3.5 -7H7V-3.5M-2.5 2.5L-7 7M-2.5 -2.5L-7 -7M2.5 2.5L7 7"/></g></symbol>
+    <symbol id="i-dns" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><g fill="none" stroke="#fff" stroke-width="1.5"><circle r="7.5"/><ellipse rx="3.3" ry="7.5"/><path d="M-7.5 0H7.5"/></g></symbol>
+    <symbol id="i-mon" viewBox="-16 -16 32 32"><use href="#hex" x="-16" y="-16" width="32" height="32"/><path d="M-7 3L-3 -1.5L0.5 1.5L7 -5.5M-7.5 6.5H7.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-user" viewBox="-16 -16 32 32"><circle r="16" fill="#5F6368"/><g fill="#fff"><circle cy="-4" r="4.2"/><path d="M-8.5 9C-8.5 3.5 -4.8 1.5 0 1.5C4.8 1.5 8.5 3.5 8.5 9Z"/></g></symbol>
+  </defs>
+</svg>
+
+<header>
+  <div class="bar">
+    <svg width="28" height="28"><use href="#hex"/></svg>
+    <h1>GCP Datacenter</h1>
+    <span class="chip" id="envchip">${env}</span>
+    <span class="proto" id="proto"></span>
+  </div>
+  <nav>
+    <a href="#overview" data-view="overview">How it works</a>
+    <a href="#live" data-view="live">Live request</a>
+    <a href="#security" data-view="security">Security</a>
+    <a href="#admin" data-view="admin">Admin view</a>
+  </nav>
+</header>
+
+<main>
+<!-- ================= OVERVIEW ================= -->
+<section class="view" id="overview">
+  <h2>A 3-tier datacenter, built only with code</h2>
+  <p class="lead">Everything here (networks, VMs, load balancers, database, keys, firewall) was created by Terraform on Google Cloud. Nothing was clicked by hand. The same code builds <b>dev</b>, <b>qa</b> and <b>prod</b> as identical copies. Click any piece of the diagram to see what it does.</p>
+
+  <div class="grid g4">
+    <div class="card stat"><b>1</b><span>public entry point: the load balancer. No VM has a public IP.</span></div>
+    <div class="card stat"><b>3</b><span>zones in ${region}: if one zone fails, VMs in the others keep serving.</span></div>
+    <div class="card stat"><b>0</b><span>passwords in code: the DB password is generated and kept in Secret Manager.</span></div>
+    <div class="card stat"><b>100</b><span>requests per minute per visitor, then Cloud Armor answers 429.</span></div>
+  </div>
+
+  <div class="arch">
+    <div class="card diagram">
+      <svg viewBox="0 0 640 520" role="img" aria-label="Request path: visitor, Cloud Armor and load balancer, web tier, internal load balancer, app tier, Cloud SQL; with Secret Manager, KMS, Cloud NAT, private DNS and IAP">
+        <rect x="150" y="10" width="480" height="500" rx="10" fill="#f8f9fa" stroke="#dadce0"/>
+        <text x="164" y="30" font-size="12" font-weight="600" fill="#5f6368">Google Cloud · ${region}</text>
+        <rect x="166" y="150" width="300" height="290" rx="8" fill="#e6f4ea" stroke="#81c995"/>
+        <text x="180" y="170" font-size="12" font-weight="600" fill="#5f6368" stroke="#e6f4ea" stroke-width="5" paint-order="stroke">VPC ${env}-vpc · ${cidr}</text>
+        <rect x="166" y="452" width="300" height="50" rx="8" fill="#fef7e0" stroke="#fdd663"/>
+        <path class="flow" d="M110 84H180"/>
+        <path class="flow" d="M316 110V196"/>
+        <path class="flow" d="M316 250V286"/>
+        <path class="flow" d="M316 340V376"/>
+        <path class="flow" d="M316 430V462"/>
+        <path d="M452 403H490" stroke="#80868b" stroke-dasharray="2 3" fill="none"/>
+        <path d="M138 313H180" stroke="#a142f4" stroke-width="1.6" stroke-dasharray="6 4" fill="none"/>
+        <g class="node" data-k="visitor" transform="translate(10,58)"><rect class="box" width="100" height="52" rx="8"/><use href="#i-user" x="8" y="12" width="28" height="28"/><text x="42" y="31">Visitor</text></g>
+        <g class="node" data-k="lb" transform="translate(180,58)"><rect class="box" width="272" height="52" rx="8"/><use href="#i-lb" x="8" y="12" width="28" height="28"/><text x="44" y="24">Load balancer + Cloud Armor</text><text class="sub" x="44" y="40">HTTPS · WAF · rate limit</text></g>
+        <g class="node" data-k="web" transform="translate(180,196)"><rect class="box" width="272" height="54" rx="8"/><use href="#i-vm" x="8" y="13" width="28" height="28"/><text x="44" y="25">Web tier</text><text class="sub" x="44" y="41">nginx · ${web_subnet} · autoscaled</text></g>
+        <g class="node" data-k="ilb" transform="translate(180,286)"><rect class="box" width="272" height="54" rx="8"/><use href="#i-lb" x="8" y="13" width="28" height="28"/><text x="44" y="25">Internal load balancer</text><text class="sub" x="44" y="41">${app_lb_ip} · private only</text></g>
+        <g class="node" data-k="app" transform="translate(180,376)"><rect class="box" width="272" height="54" rx="8"/><use href="#i-vm" x="8" y="13" width="28" height="28"/><text x="44" y="25">App tier</text><text class="sub" x="44" y="41">API :8080 · ${app_subnet}</text></g>
+        <g class="node" data-k="sql" transform="translate(180,462)"><rect class="box" width="272" height="34" rx="8"/><use href="#i-sql" x="8" y="5" width="24" height="24"/><text x="40" y="22">Cloud SQL · Postgres 16</text></g>
+        <g class="node" data-k="secret" transform="translate(490,376)"><rect class="box" width="128" height="54" rx="8"/><use href="#i-secret" x="8" y="13" width="28" height="28"/><text x="42" y="25">Secret</text><text class="sub" x="42" y="41">Manager</text></g>
+        <g class="node" data-k="kms" transform="translate(490,452)"><rect class="box" width="128" height="50" rx="8"/><use href="#i-kms" x="8" y="11" width="28" height="28"/><text x="42" y="30">Cloud KMS</text></g>
+        <g class="node" data-k="nat" transform="translate(490,196)"><rect class="box" width="128" height="54" rx="8"/><use href="#i-nat" x="8" y="13" width="28" height="28"/><text x="42" y="25">Cloud</text><text class="sub" x="42" y="41">NAT</text></g>
+        <g class="node" data-k="dns" transform="translate(490,286)"><rect class="box" width="128" height="54" rx="8"/><use href="#i-dns" x="8" y="13" width="28" height="28"/><text x="42" y="25">Private</text><text class="sub" x="42" y="41">DNS</text></g>
+        <g class="node" data-k="iap" transform="translate(10,286)"><rect class="box" width="128" height="54" rx="8"/><use href="#i-iap" x="8" y="13" width="28" height="28"/><text x="42" y="25">IAP</text><text class="sub" x="42" y="41">admin SSH</text></g>
+        <g class="node" data-k="mon" transform="translate(490,58)"><rect class="box" width="128" height="52" rx="8"/><use href="#i-mon" x="8" y="12" width="28" height="28"/><text x="42" y="24">Monitoring</text><text class="sub" x="42" y="40">+ Logging</text></g>
+      </svg>
+    </div>
+    <div class="card panel" id="panel"></div>
+  </div>
+
+  <h3>Environments: same code, separate networks</h3>
+  <p class="muted small" style="margin-top:0">Each environment is a full copy in its own VPC. The ranges never overlap, so all of them can connect to the admin hub. You are on <b>${env}</b>.</p>
+  <div class="envs" id="envs"></div>
+</section>
+
+<!-- ================= LIVE REQUEST ================= -->
+<section class="view" id="live">
+  <h2>Follow your request, live</h2>
+  <p class="lead">Loading this page sent requests through every tier. Each step below is measured right now from your browser, and the names are the real VMs that answered.</p>
+
+  <div class="grid g2">
+    <div class="steps">
+      <div class="step"><svg class="ico"><use href="#i-user"/></svg><div><b>You</b><span class="muted" id="you">connection</span></div><span class="status" id="s-you">…</span><span class="via">↓ public internet, to the only public IP</span></div>
+      <div class="step"><svg class="ico"><use href="#i-armor"/></svg><div><b>Load balancer + Cloud Armor</b><span class="muted">checked for attacks and rate, then forwarded</span></div><span class="status" id="s-lb">…</span><span class="via">↓ to a healthy web VM, in any of 3 zones</span></div>
+      <div class="step"><svg class="ico"><use href="#i-vm"/></svg><div><b>Web VM</b><span class="muted" id="web">nginx · no public IP</span></div><span class="status" id="s-web">…</span><span class="via">↓ internal load balancer app.${env}.internal (${app_lb_ip}:8080)</span></div>
+      <div class="step"><svg class="ico"><use href="#i-vm"/></svg><div><b>App VM</b><span class="muted" id="app">API · reads the DB password from Secret Manager</span></div><span class="status" id="s-app">…</span><span class="via">↓ private IP over PSA, SSL required</span></div>
+      <div class="step"><svg class="ico"><use href="#i-sql"/></svg><div><b>Cloud SQL</b><span class="muted" id="db">db.${env}.internal · encrypted with our KMS key</span></div><span class="status" id="s-db">…</span></div>
+      <button class="btn" id="rerun">Run again</button>
+    </div>
+
+    <div class="card">
+      <h3>Load balancing in action</h3>
+      <p class="muted small">Sends 20 requests (well under the 100/min limit) and counts which VMs answered. More than one bar per tier means the load balancer is spreading traffic; when traffic grows, the autoscaler adds VMs and new names appear here.</p>
+      <button class="btn outline" id="burst">Send 20 requests</button>
+      <div class="bars" id="bars" style="margin-top:14px"></div>
+      <p class="muted small" id="burst-note"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SECURITY ================= -->
+<section class="view" id="security">
+  <h2>Security in layers</h2>
+  <p class="lead">An attacker has to get through every layer, in order. Each one is a few lines of Terraform, so it's reviewed in a pull request and identical in every environment.</p>
+
+  <div class="grid g2">
+    <div class="card layers">
+      <div class="layer"><div><b>Cloud Armor (web application firewall)</b><span>Blocks SQL injection and cross-site scripting with Google's OWASP rules (403) and limits each visitor to 100 requests per minute (429).</span></div></div>
+      <div class="layer"><div><b>HTTPS only</b><span>Google-managed certificate, TLS 1.2 or newer with modern ciphers. Plain HTTP is redirected.</span></div></div>
+      <div class="layer"><div><b>Firewall: deny everything, then allow by identity</b><span>Rules target service accounts, not IPs: only the load balancer reaches web, only web reaches app on 8080, SSH only from IAP. Everything else is dropped and logged.</span></div></div>
+      <div class="layer"><div><b>No public IPs</b><span>VMs can't be reached from the internet at all. They download updates through Cloud NAT, which only allows outgoing connections.</span></div></div>
+      <div class="layer"><div><b>Least-privilege identities</b><span>The web tier can't read the database password and is blocked from the database network on the way out. Only the app tier's identity can read the secret.</span></div></div>
+      <div class="layer"><div><b>Secrets and encryption</b><span>The DB password is generated by Terraform and stored in Secret Manager. The database and its backups are encrypted with our own KMS key, rotated every 90 days. Connections require SSL.</span></div></div>
+      <div class="layer"><div><b>Audit and alerts</b><span>Firewall denies, Cloud Armor blocks, IAP logins, secret reads and IAM changes go to a 90-day security log. An alert fires if anyone but the app tier reads the secret.</span></div></div>
+    </div>
+
+    <div class="card">
+      <h3>Try it: live attacks against this site</h3>
+      <p class="muted small">Harmless test requests. A 403 means Cloud Armor stopped them at Google's edge, before any VM saw them.</p>
+      <div class="test"><div><b>Normal request</b><br><code>/?q=hello</code></div><button class="btn outline" data-test="/?q=hello" data-expect="200">Send</button></div>
+      <div class="test"><div><b>Cross-site scripting</b><br><code id="xss-show"></code></div><button class="btn outline" data-test="xss" data-expect="403">Send</button></div>
+      <div class="test"><div><b>SQL injection</b><br><code>/?id=1' OR '1'='1</code></div><button class="btn outline" data-test="sqli" data-expect="403">Send</button></div>
+      <div class="test"><div><b>Web tier → database</b><br><span class="muted small">Blocked by the egress rule <code>${env}-deny-web-to-db</code>; proven from inside a web VM (port 5432 times out, logged as DENIED).</span></div><span class="status ok">blocked</span></div>
+      <p id="test-result" class="small"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ADMIN ================= -->
+<section class="view" id="admin">
+  <h2>Admin view</h2>
+  <p class="lead">How the team operates the datacenter. This page only explains: it can't change anything. Real admin access needs a Google identity listed in <code>ssh_admins</code>, and infrastructure only changes through Terraform.</p>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3>How an admin gets onto a VM</h3>
+      <p class="muted small">No VM has a public IP, so nobody can SSH in from the internet.</p>
+      <b class="small">Option 1: straight through IAP</b>
+      <div class="path"><span class="pill">Admin</span><span class="arrow">→</span><span class="pill purple">IAP checks identity</span><span class="arrow">→</span><span class="pill">web / app VM</span></div>
+      <div class="cmd"><code>gcloud compute ssh &lt;vm&gt; --zone &lt;zone&gt; --tunnel-through-iap</code><button>Copy</button></div>
+      <b class="small">Option 2: through the bastion in the hub</b>
+      <div class="path"><span class="pill">Admin</span><span class="arrow">→</span><span class="pill purple">IAP</span><span class="arrow">→</span><span class="pill">hub-bastion</span><span class="arrow">→</span><span class="pill">NCC</span><span class="arrow">→</span><span class="pill">dev / qa / prod VMs</span></div>
+      <div class="cmd"><code>gcloud compute ssh hub-bastion --zone ${region}-a --tunnel-through-iap</code><button>Copy</button></div>
+      <div class="note">The hub connects to every environment in a <b>star</b>: the bastion reaches all of them, but dev, qa and prod can never reach each other. Nothing in the hub can reach a database: only each environment's app tier talks to its own Cloud SQL.</div>
+    </div>
+
+    <div class="card">
+      <h3>Who can do what</h3>
+      <table>
+        <tr><th>Identity</th><th>Allowed</th><th>Not allowed</th></tr>
+        <tr><td><code>${env}-web-sa</code></td><td>Serve pages, call the app tier on 8080, write logs and metrics</td><td>Read the DB password, reach the database</td></tr>
+        <tr><td><code>${env}-app-sa</code></td><td>Read the DB password, query Cloud SQL over SSL</td><td>Anything else in the project</td></tr>
+        <tr><td>Cloud SQL agent</td><td>Encrypt and decrypt with our KMS key</td><td>Any other key</td></tr>
+        <tr><td>Admins (<code>ssh_admins</code>)</td><td>SSH through IAP (every session logged)</td><td>SSH from the internet</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Network plan of ${env}</h3>
+      <table>
+        <tr><th>Range</th><th>Used for</th></tr>
+        <tr><td class="mono">${cidr}</td><td>Whole VPC <code>${env}-vpc</code></td></tr>
+        <tr><td class="mono">${web_subnet}</td><td>Web subnet</td></tr>
+        <tr><td class="mono">${app_subnet}</td><td>App subnet (internal load balancer at <span class="mono">${app_lb_ip}</span>)</td></tr>
+        <tr><td class="mono">${psa_range}</td><td>Private link to Cloud SQL (PSA)</td></tr>
+        <tr><td class="mono">10.0.0.0/16</td><td>Admin hub (bastion)</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>How a change reaches production</h3>
+      <div class="layers">
+        <div class="layer"><div><b>Write it in Terraform, on a branch</b><span>One module per building block; the datacenter module assembles them.</span></div></div>
+        <div class="layer"><div><b>Run the checks</b><span><code>./scripts/check.sh</code>: format, validate, and a trivy security scan of the whole repo and every module.</span></div></div>
+        <div class="layer"><div><b>Review the plan in a pull request</b><span><code>terraform plan</code> lists every create, change and delete. Any unexpected delete means stop.</span></div></div>
+        <div class="layer"><div><b>Apply: dev, then qa, then prod</b><span>The same code, so what passed in qa behaves the same in prod.</span></div></div>
+      </div>
+      <h3 style="margin-top:16px">Watching it</h3>
+      <p class="small muted" style="margin:0">An uptime check loads the site every minute from several regions; if it fails for 2 minutes, a critical alert opens. Security events are kept 90 days in the <code>security-logs</code> bucket.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>GCP Datacenter · ${env} · built with Terraform · <span id="served"></span></footer>
+
+<script>
+(function () {
+  var ENV = "${env}";
+  var APP_LB = "${app_lb_ip}";
+  var envColors = { dev: "#1a73e8", qa: "#e37400", prod: "#d93025" };
+  document.documentElement.style.setProperty("--env", envColors[ENV] || "#5f6368");
+
+  function byId(id) { return document.getElementById(id); }
+  function setStatus(id, text, ok) { var el = byId(id); el.textContent = text; el.className = "status " + (ok === undefined ? "" : ok ? "ok" : "bad"); }
+  function getJSON(url) {
+    var t0 = performance.now();
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      var ms = Math.round(performance.now() - t0);
+      return r.json().then(function (d) { return { ok: r.ok, ms: ms, data: d }; });
+    });
+  }
+
+  // Tabs (hash routing: #overview, #live, #security, #admin)
+  function show(view) {
+    var views = document.querySelectorAll("section.view"), links = document.querySelectorAll("nav a");
+    if (!byId(view) || !byId(view).classList.contains("view")) view = "overview";
+    for (var i = 0; i < views.length; i++) views[i].classList.toggle("active", views[i].id === view);
+    for (var j = 0; j < links.length; j++) links[j].classList.toggle("active", links[j].getAttribute("data-view") === view);
+  }
+  window.addEventListener("hashchange", function () { show(location.hash.slice(1)); });
+  show(location.hash.slice(1));
+
+  var secure = location.protocol === "https:";
+  byId("proto").textContent = (secure ? "🔒 HTTPS · " : "HTTP · ") + location.host;
+
+  // Clickable architecture: what / why / where in the code
+  var info = {
+    visitor: ["Visitor", "Anyone on the internet, opening the site.", "Their browser only ever talks to one public IP: the load balancer. Every other address is private.", "-"],
+    lb: ["Load balancer + Cloud Armor", "The only public entry point. It holds the HTTPS certificate, and Cloud Armor checks every request before it reaches a VM.", "One stable address in front of many VMs: traffic only goes to healthy VMs, and attacks are stopped at Google's edge.", "modules/external_lb, modules/cloud_armor"],
+    web: ["Web tier", "nginx on Debian VMs in a managed instance group, spread over 3 zones. Serves this page and forwards /api/ to the app tier.", "The group recreates any VM that fails its health check, and adds VMs when CPU goes up (autoscaling).", "modules/instance_template, modules/mig"],
+    ilb: ["Internal load balancer", "A private load balancer at " + APP_LB + ", reachable only inside the VPC.", "The web tier calls one fixed address and never needs to know which app VMs exist right now.", "modules/internal_lb"],
+    app: ["App tier", "A small API on port 8080. It reads the database password from Secret Manager with its own identity, then queries Cloud SQL over SSL.", "Business logic sits apart from the public web tier; only this tier may touch the data.", "modules/datacenter/startup/app.sh"],
+    sql: ["Cloud SQL", "Managed PostgreSQL 16 with a private IP only, daily backups, point-in-time recovery and audit flags.", "Google runs patches, backups and failover. In prod it's highly available, with a standby in another zone.", "modules/cloud_sql, modules/psa"],
+    secret: ["Secret Manager", "Holds the database password, generated by Terraform. Only the app tier's service account can read it.", "No password in code, in VM settings or on disk. Any other reader triggers an alert.", "modules/secret"],
+    kms: ["Cloud KMS", "Our own encryption key (CMEK) for the database and its backups, rotated every 90 days.", "We control the key: disabling it makes the data unreadable.", "modules/kms_key"],
+    nat: ["Cloud NAT", "Lets the VMs download updates without having a public IP.", "Outgoing connections only: nothing on the internet can start a connection to a VM.", "modules/router_nat"],
+    dns: ["Private DNS", "Names like db." + ENV + ".internal and app." + ENV + ".internal, visible only inside this VPC.", "If the database gets a new IP, one record changes, not the app.", "modules/dns_zone"],
+    iap: ["Identity-Aware Proxy", "The only way in for admins: Google checks the person's identity, then opens a tunnel to the VM.", "No VPN, no public SSH port, no shared keys. Every session is logged.", "modules/iap_access"],
+    mon: ["Monitoring + Logging", "An uptime check loads the site every minute, alerts fire for downtime and unexpected secret reads, security logs are kept 90 days.", "We find out about problems before users do, and every security event can be traced.", "modules/monitoring, modules/security_logging"]
+  };
+  function select(k) {
+    var d = info[k], nodes = document.querySelectorAll(".node");
+    for (var i = 0; i < nodes.length; i++) nodes[i].classList.toggle("sel", nodes[i].getAttribute("data-k") === k);
+    byId("panel").innerHTML = "<h3>" + d[0] + "</h3><dl><dt>What it does</dt><dd>" + d[1] + "</dd><dt>Why it's there</dt><dd>" + d[2] +
+      "</dd><dt>In the code</dt><dd><code>" + d[3] + "</code></dd></dl>";
+  }
+  var allNodes = document.querySelectorAll(".node");
+  for (var n = 0; n < allNodes.length; n++) allNodes[n].addEventListener("click", function () { select(this.getAttribute("data-k")); });
+  select("lb");
+
+  // Environments strip
+  var envs = [
+    ["dev", "10.2.0.0/16", "where changes are built first", "#1a73e8"],
+    ["qa", "10.3.0.0/16", "where changes are tested", "#e37400"],
+    ["prod", "10.1.0.0/16", "HA database, 2+ VMs per tier", "#d93025"],
+    ["hub", "10.0.0.0/16", "admin bastion, connects to all", "#5f6368"]
+  ];
+  var html = "";
+  for (var e = 0; e < envs.length; e++) {
+    var here = envs[e][0] === ENV;
+    html += '<div class="env' + (here ? " here" : "") + '" style="--c:' + envs[e][3] + '"><b>' + envs[e][0] + '</b><span class="mono">' + envs[e][1] +
+      '</span><div class="muted small">' + envs[e][2] + "</div>" + (here ? '<span class="tag">you are here</span>' : "") + "</div>";
+  }
+  byId("envs").innerHTML = html;
+
+  // Live request: one call per tier, timed from the browser
+  function live() {
+    ["s-lb", "s-web", "s-app", "s-db"].forEach(function (id) { setStatus(id, "…"); });
+    byId("you").textContent = secure ? "encrypted connection (HTTPS)" : "plain HTTP";
+    setStatus("s-you", secure ? "HTTPS" : "HTTP", secure);
+    getJSON("/web.json").then(function (r) {
+      setStatus("s-lb", "passed", true);
+      byId("web").textContent = r.data.host + " · zone " + r.data.zone + " · no public IP";
+      setStatus("s-web", r.ms + " ms", true);
+    }).catch(function () { setStatus("s-lb", "error", false); setStatus("s-web", "unreachable", false); });
+    getJSON("/api/").then(function (r) {
+      byId("app").textContent = r.data.host + " · zone " + (r.data.zone || "?") + " · identity " + ENV + "-app-sa";
+      setStatus("s-app", r.ms + " ms", true);
+    }).catch(function () { setStatus("s-app", "unreachable", false); });
+    getJSON("/api/db").then(function (r) {
+      if (r.data.database === "connected") {
+        byId("db").textContent = r.data.host + " · " + r.data.version + (r.data.ssl ? " · SSL" : " · no SSL!");
+        setStatus("s-db", "connected · " + r.ms + " ms", r.data.ssl);
+      } else { setStatus("s-db", "error: " + r.data.error, false); }
+    }).catch(function () { setStatus("s-db", "unreachable", false); });
+    byId("served").textContent = "loaded " + new Date().toLocaleTimeString();
+  }
+  byId("rerun").onclick = live;
+  live();
+
+  // Burst: which VMs answer
+  function bars(title, counts, cls) {
+    var keys = Object.keys(counts), total = 0, out = '<div class="small muted" style="margin-top:10px"><b>' + title + "</b></div>";
+    keys.forEach(function (k) { total += counts[k]; });
+    keys.sort().forEach(function (k) {
+      out += '<div class="row"><span class="mono">' + k + '</span><div class="track"><div class="fill ' + cls + '" style="width:' + Math.round(100 * counts[k] / total) +
+        '%"></div></div><span>' + counts[k] + "</span></div>";
+    });
+    return out;
+  }
+  byId("burst").onclick = function () {
+    var btn = this, web = {}, app = {}, calls = [];
+    btn.disabled = true; byId("bars").innerHTML = '<p class="muted small">sending…</p>';
+    for (var i = 0; i < 10; i++) {
+      calls.push(getJSON("/web.json").then(function (r) { web[r.data.host] = (web[r.data.host] || 0) + 1; }).catch(function () {}));
+      calls.push(getJSON("/api/").then(function (r) { app[r.data.host] = (app[r.data.host] || 0) + 1; }).catch(function () {}));
+    }
+    Promise.all(calls).then(function () {
+      byId("bars").innerHTML = bars("Web VMs that answered", web, "") + bars("App VMs that answered", app, "app");
+      var nw = Object.keys(web).length, na = Object.keys(app).length;
+      byId("burst-note").textContent = nw + " web VM(s) and " + na + " app VM(s) are serving right now." +
+        (nw + na <= 2 ? " With low traffic the autoscaler keeps the minimum; prod always runs at least 2 per tier." : "");
+      setTimeout(function () { btn.disabled = false; }, 15000);
+    });
+  };
+
+  // Security tests: real requests to this site
+  var xss = "/?q=" + encodeURIComponent("<scr" + "ipt>alert(1)</scr" + "ipt>");
+  var sqli = "/?id=" + encodeURIComponent("1' OR '1'='1");
+  byId("xss-show").textContent = "/?q=<script>alert(1)<\/script>"; // "<\/" keeps the browser from ending this script tag
+  var tests = document.querySelectorAll("[data-test]");
+  for (var t = 0; t < tests.length; t++) tests[t].addEventListener("click", function () {
+    var b = this, path = b.getAttribute("data-test"), expect = b.getAttribute("data-expect");
+    if (path === "xss") path = xss;
+    if (path === "sqli") path = sqli;
+    fetch(path, { cache: "no-store" }).then(function (r) {
+      var el = byId("test-result");
+      el.textContent = r.status === 403 ? "HTTP 403: blocked by Cloud Armor before reaching any VM." :
+                       r.status === 429 ? "HTTP 429: rate limit reached, wait a minute." : "HTTP " + r.status + ": allowed through.";
+      el.style.color = String(r.status) === expect ? "#188038" : "#d93025";
+      b.textContent = String(r.status);
+    });
+  });
+
+  // Copy buttons
+  var copies = document.querySelectorAll(".cmd button");
+  for (var c = 0; c < copies.length; c++) copies[c].addEventListener("click", function () {
+    var b = this;
+    navigator.clipboard.writeText(b.previousElementSibling.textContent).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); });
+  });
+})();
+</script>
+</body>
+</html>
