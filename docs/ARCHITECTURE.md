@@ -28,8 +28,8 @@ The answer travels back the same way. Each tier only talks to its neighbour, so 
 | Environment | VPC range | Web subnet | App subnet | PSA range (Cloud SQL) | Status |
 |---|---|---|---|---|---|
 | `dev` | `10.2.0.0/16` | `10.2.1.0/24` | `10.2.2.0/24` | `10.2.240.0/20` | Deployed |
-| `qa` | `10.3.0.0/16` | `10.3.1.0/24` | `10.3.2.0/24` | `10.3.240.0/20` | In code (commented out in `terraform.tfvars`) |
-| `prod` | `10.1.0.0/16` | `10.1.1.0/24` | `10.1.2.0/24` | `10.1.240.0/20` | In code (commented out in `terraform.tfvars`) |
+| `qa` | `10.3.0.0/16` | `10.3.1.0/24` | `10.3.2.0/24` | `10.3.240.0/20` | Deployed (2026-11-29) |
+| `prod` | `10.1.0.0/16` | `10.1.1.0/24` | `10.1.2.0/24` | `10.1.240.0/20` | Deployed (2026-11-29), HA database |
 
 - **qa** is where changes get tested before they reach prod. The socio formador asked for it.
 - Every environment gets its own VPC, VMs, load balancers, Cloud SQL, KMS key, secret, private DNS zone and alerts. The names start with the environment (`qa-vpc`, `qa-sql-xxxx`, ...).
@@ -108,7 +108,7 @@ It follows Google Cloud's architecture diagram conventions:
   - Note: an admin logged in to an app VM acts with that VM's identity (`dev-app-sa`), which can read the DB password. Keep `ssh_admins` small; every IAP connection is logged.
 - **Solid green lines with dots**: Network Connectivity Center spoke links. The hub VPC is the center, every environment an edge (qa and prod attach the same way as dev).
 - **Dotted grey lines**: "attached to" (Cloud Armor on the load balancer) or "encrypts" (KMS on Cloud SQL).
-- **Grey "Phase 2" pill**: in the code, not deployed yet.
+- **Grey "Phase 2" pill**: the admin hub, added in Phase 2 (deployed).
 
 ## Status
 | Piece | Status |
@@ -128,11 +128,12 @@ It follows Google Cloud's architecture diagram conventions:
 | Monitoring: uptime check every 60 s + "site down" alert; Secret Manager audit logs (read, write, admin read) + "secret read by a non-app identity" alert | Deployed (step 31) |
 | Security log bucket `security-logs` (90 days) + sink (Cloud Armor blocks, firewall denies, IAP, secret access, IAM changes); readable only with `roles/logging.viewAccessor` | Deployed (step 31) |
 | Public DNS zone | Removed: we have no domain, and HTTPS works without it (sslip.io) |
-| `qa` environment (`10.3.0.0/16`) | In code; `plan` builds a full copy, not applied yet |
+| `qa` environment (`10.3.0.0/16`) | Deployed (2026-11-29) |
 | HTTPS on the external load balancer (managed certificate, TLS 1.2+), HTTP→HTTPS redirect, uptime check over HTTPS | Deployed on dev: https://8-232-237-84.sslip.io |
 | Email notification channels (`alert_emails`) on every alert | In code; list empty |
-| `prod` sizing: HA Cloud SQL, deletion protection, bigger VMs, 2-5 per tier | In code (commented out in `terraform.tfvars`) |
-| Phase 2: hub VPC + bastion + NCC star | In code (`hub` commented out in `terraform.tfvars`); `plan` with qa + prod + hub = 139 resources, no errors |
+| `prod` environment: HA Cloud SQL, deletion protection, `e2-small` VMs, 2-5 per tier | Deployed (2026-11-29) |
+| Phase 2: hub VPC + bastion + NCC star | Deployed (2026-11-29). Tested: the bastion reaches dev, qa and prod VMs on 22 and no database; a dev VM reaches neither prod, qa nor the bastion |
+| Demo site (all environments): how it works, live request path, live security tests, admin view | Deployed (2026-11-29) |
 
 ## How the code maps to the picture
 - `modules/<name>/`: one building block each (vpc, subnet, firewall, router_nat, psa, dns_zone, hub, bastion, ncc, ...).

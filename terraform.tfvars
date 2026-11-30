@@ -14,9 +14,9 @@ alert_emails = [
 
 # Phase 2: hub VPC with the admins' bastion, every environment attached through NCC (star: dev and prod never talk).
 # Must not overlap any environment cidr.
-# hub = {
-#   cidr = "10.0.0.0/16"
-# }
+hub = {
+  cidr = "10.0.0.0/16"
+}
 
 environments = {
   dev = {
@@ -29,7 +29,6 @@ environments = {
     https_redirect = true # certificate ACTIVE since 2026-11-29: port 80 now only redirects to HTTPS
   }
 
-  /*
   qa = {
     cidr = "10.3.0.0/16"
     flow_logs = {
@@ -37,6 +36,7 @@ environments = {
       interval = "INTERVAL_5_MIN"
       metadata = "INCLUDE_ALL_METADATA"
     }
+    https_redirect = true # certificate ACTIVE since 2026-11-29
   }
 
   prod = {
@@ -57,8 +57,7 @@ environments = {
       min_replicas = 2
       max_replicas = 5
     }
-    # domain         = "www.example.com" # own domain for HTTPS (A record -> the LB IP); unset = <ip>.sslip.io
-    # https_redirect = true              # once the certificate is ACTIVE
+    # domain = "www.example.com" # own domain for HTTPS (A record -> the LB IP); unset = <ip>.sslip.io
+    https_redirect = true # certificate ACTIVE since 2026-11-29
   }
-  */
 }

@@ -191,6 +191,17 @@ module "template" {
   machine_type          = var.vms.machine_type
   startup_script = templatefile("${path.module}/startup/${each.value.startup}", {
     app_lb_ip = local.app_lb_ip
+    env       = var.env
+    // The demo site, rendered with this environment's facts (no secrets); only web.sh uses it
+    page = templatefile("${path.module}/startup/index.html", {
+      env        = var.env
+      region     = var.region
+      cidr       = var.cidr
+      web_subnet = cidrsubnet(var.cidr, 8, local.subnets["web"])
+      app_subnet = cidrsubnet(var.cidr, 8, local.subnets["app"])
+      psa_range  = local.psa_range
+      app_lb_ip  = local.app_lb_ip
+    })
     secret_id = module.db_password.secret_id // the secret's name only, never its value
     db_host   = "db.${trimsuffix(local.dns_domain, ".")}"
     db_name   = module.cloud_sql.database_name
