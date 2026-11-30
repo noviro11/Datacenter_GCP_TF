@@ -32,7 +32,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 | `qa` environment (`10.3.0.0/16`) | Deployed: https://8-233-27-97.sslip.io |
 | `prod` environment: HA Cloud SQL (`REGIONAL`), deletion protection, `e2-small` VMs, 2-5 per tier | Deployed: https://34-8-34-155.sslip.io |
 | Phase 2 hub: `hub-vpc` + IAP-only bastion (CMEK disk), NCC star (hub = center, each environment = edge, so dev and prod never talk) | Deployed (bastion `hub-bastion`, isolation tested) |
-| Demo site on every environment: a transit map of a live request, "Try to get in" (live Cloud Armor tests), admin access, environments side by side, and a dev / qa / prod switch | Deployed; source in `modules/datacenter/startup/index.html` |
+| Demo site on every environment (Spanish): live request path, dev / qa / prod switch, a Cloud Armor test, how it's protected | Deployed; source in `modules/datacenter/startup/index.html` |
 
 ## Repository layout
 
@@ -197,17 +197,11 @@ trivy config --include-non-failures modules/cloud_sql
 
 ### The demo site
 
-Every environment serves the same site, filled in by Terraform with that environment's facts (`modules/datacenter/startup/index.html`; no secrets in it). It's designed as a transit map: a request rides a line through stations (you, the load balancer and Cloud Armor, web servers, internal load balancer, app servers, database), and each environment is its own colored line (dev blue, qa orange, prod red).
-
-| Part | What it shows |
-|---|---|
-| The map | Press "Send a request": the train rides the line as each tier answers, and every stop shows the real machine, zone and timing. Select any stop (or Secret Manager, Cloud KMS, Firewall, Cloud NAT, Private DNS) for what it does, why it's there and which module builds it |
-| Which machines answered | Sends 20 requests and shows which web and app servers answered |
-| Try to get in | Live XSS and SQL injection requests that Cloud Armor blocks (403), and the paths that don't exist (internet to a server, web to the database, one environment to another) |
-| How the team gets in | The admin line: IAP straight to a server, or through the hub bastion and NCC; the commands; who can do what |
-| Three environments, one codebase | dev, qa and prod side by side (network, servers, database, delete protection) with links |
-
-The switch at the top opens the same section in another environment. It works because each site's public IP is reserved at the root (`google_compute_global_address.site`), so every page knows every environment's address. The page only explains and reads; it can't change anything.
+Every environment serves one simple page, in Spanish (`modules/datacenter/startup/index.html`, filled in by Terraform; no secrets):
+- the live path of a request through each layer (load balancer + Cloud Armor, web servers, internal load balancer, app servers, database), with the machine that answered;
+- a dev / qa / prod switch in the header (each site's public IP is reserved at the root, `google_compute_global_address.site`, so every page knows the others);
+- one Cloud Armor test (an XSS request, blocked with 403);
+- a short list of how it's protected.
 
 ### Phase 2: hub and bastion
 

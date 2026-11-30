@@ -1,532 +1,158 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GCP Datacenter: the ${env} line</title>
-<!-- Terraform template (templatefile). Filled in: env, region, cidr, web_subnet, app_subnet, psa_range, app_lb_ip
-     and sites (every environment's public URL and sizing). No secrets. The JavaScript never uses template literals,
-     so Terraform leaves it untouched. -->
+<title>GCP Datacenter · ${env}</title>
+<!-- Terraform template (templatefile): env, app_lb_ip and sites (each environment's public URL) are filled in.
+     No secrets. The JavaScript never uses template literals, so Terraform leaves it untouched. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-  /* Design: a transit map. A request rides a line through stations; each environment is its own colored line.
-     Type: Overpass (from highway signage), one family. Zone tints match the architecture diagram. */
-  :root {
-    --map: #f3f5f7; --paper: #ffffff; --ink: #1b2430; --muted: #5b6675; --rule: #d8dde3;
-    --dev: #1a73e8; --qa: #e37400; --prod: #d93025; --admin: #8e44ef; --ok: #188038; --bad: #d93025;
-    --edge: #e8f0fe; --vpc: #e6f4ea; --managed: #fef7e0;
-    --line: var(--dev);
-    --font: "Overpass", "Segoe UI", system-ui, sans-serif;
-  }
+  :root { --ink: #14253d; --muted: #5a6577; --rule: #e1e5ea; --soft: #f5f7fa; --ok: #1e7b45; --bad: #b3261e; }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; font-family: var(--font); font-size: 16px; line-height: 1.5; color: var(--ink); background: var(--paper); font-variant-numeric: tabular-nums; }
-  a { color: inherit; }
-  :focus-visible { outline: 3px solid var(--line); outline-offset: 3px; border-radius: 4px; }
-  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+  body { margin: 0; font-family: "Public Sans", "Segoe UI", system-ui, sans-serif; font-size: 16px; line-height: 1.55; color: var(--ink); background: #fff; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 24px; }
 
-  /* ---------- Header: wordmark, sections, line switcher ---------- */
-  .top { position: sticky; top: 0; z-index: 20; background: #fff; border-bottom: 1px solid var(--rule); }
-  .top .wrap { display: flex; align-items: center; gap: 28px; height: 68px; }
-  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 19px; letter-spacing: -.01em; white-space: nowrap; }
-  .roundel { width: 26px; height: 26px; border-radius: 50%; border: 6px solid var(--line); background: #fff; }
-  .sections { display: flex; gap: 20px; font-size: 15px; white-space: nowrap; }
-  .sections a { text-decoration: none; color: var(--muted); }
-  .sections a:hover { color: var(--ink); }
-  .switch { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-  .switch span.hint { font-size: 14px; color: var(--muted); margin-right: 4px; white-space: nowrap; }
-  .switch a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 6px; border-radius: 999px; text-decoration: none; font-weight: 600; font-size: 15px; border: 2px solid var(--c); color: var(--ink); }
-  .switch a::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-  .switch a[aria-current="page"] { background: var(--c); color: #fff; }
-  .switch a[aria-current="page"]::before { background: #fff; }
-  .switch a:not([aria-current]):hover { background: color-mix(in srgb, var(--c) 10%, #fff); }
-  @media (max-width: 1180px) { .sections { display: none; } }
-  @media (max-width: 560px) {
-    .top .wrap { gap: 12px; padding: 0 16px; }
-    .switch span.hint, .brand .word { display: none; }
-    .switch a { padding: 6px 11px 5px; font-size: 14px; }
-  }
+  header { border-bottom: 1px solid var(--rule); }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
+  .name { font-weight: 700; font-size: 18px; }
+  .switch { display: flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+  .switch a { padding: 6px 16px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 14px; }
+  .switch a + a { border-left: 1px solid var(--rule); }
+  .switch a[aria-current="page"] { background: var(--ink); color: #fff; }
+  .switch a:not([aria-current]):hover { background: var(--soft); color: var(--ink); }
 
-  /* ---------- Hero ---------- */
-  .hero { background: var(--map); padding: 56px 0 40px; border-bottom: 1px solid var(--rule); }
-  .hero h1 { font-size: clamp(32px, 4.4vw, 46px); line-height: 1.1; font-weight: 800; letter-spacing: -.02em; margin: 0 0 14px; max-width: 18ch; }
-  .hero p.intro { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 26px; }
-  .run { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 34px; }
-  .btn { font: inherit; font-weight: 600; font-size: 16px; border: 0; border-radius: 999px; padding: 12px 24px 10px; cursor: pointer; background: var(--line); color: #fff; }
-  .btn.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--rule); }
-  .btn:disabled { opacity: .55; cursor: default; }
-  .run .state { color: var(--muted); font-size: 15px; }
+  main { padding: 48px 0 56px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 20px; margin: 48px 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  button { font: inherit; font-weight: 600; font-size: 15px; border: 1px solid var(--ink); border-radius: 8px; padding: 9px 18px; cursor: pointer; background: var(--ink); color: #fff; }
+  button.secondary { background: #fff; color: var(--ink); }
+  button:disabled { opacity: .5; cursor: default; }
 
-  /* ---------- The map ---------- */
-  .map { position: relative; display: grid; grid-template-columns: 0.8fr 1fr 3fr 1fr; gap: 10px; }
-  .zone { position: relative; border-radius: 18px; padding: 16px 14px 18px; display: flex; justify-content: space-around; }
-  .zone .zlabel { position: absolute; top: 12px; left: 16px; font-size: 13px; color: var(--muted); line-height: 1.3; }
-  .zone .zlabel b { color: var(--ink); font-weight: 600; }
-  .z-internet { border: 2px dashed var(--rule); }
-  .z-edge { background: var(--edge); }
-  .z-vpc { background: var(--vpc); }
-  .z-managed { background: var(--managed); }
-  .rail, .train { position: absolute; pointer-events: none; }
-  .rail { height: 10px; border-radius: 5px; background: var(--line); z-index: 1; }
-  .train { z-index: 3; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: #fff; border: 9px solid var(--ink); box-shadow: 0 0 0 6px color-mix(in srgb, var(--line) 35%, transparent);
-           transition: left .55s cubic-bezier(.5,0,.3,1), top .55s cubic-bezier(.5,0,.3,1); opacity: 0; }
-  .station { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding-top: 58px; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; flex: 1; }
-  .dot { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 6px solid var(--line); transition: background .2s, transform .2s; }
-  .station.on .dot { background: var(--line); }
-  .station.fail .dot { border-color: var(--bad); background: #fce8e6; }
-  .station[aria-pressed="true"] .dot { transform: scale(1.15); box-shadow: 0 0 0 4px #fff, 0 0 0 6px var(--ink); }
-  main > section { scroll-margin-top: 69px; }
-  .station .label { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .sname { font-weight: 800; font-size: 16px; line-height: 1.2; }
-  .slive { font-size: 13px; color: var(--muted); line-height: 1.35; max-width: 18ch; overflow-wrap: anywhere; min-height: 2.7em; }
-  .station.on .slive { color: var(--ink); }
-  .station.fail .slive { color: var(--bad); }
-  .ms { font-weight: 600; color: var(--ok); }
-  .spur { display: flex; flex-direction: column; align-items: center; gap: 0; }
-  .spur::before { content: ""; width: 3px; height: 16px; background: #9aa4af; }
-  .spur button { font: inherit; font-size: 13px; font-weight: 600; background: #fff; border: 2px solid #9aa4af; border-radius: 999px; padding: 3px 11px 1px; cursor: pointer; color: var(--ink); }
-  .spur button[aria-pressed="true"] { border-color: var(--ink); }
-  .vpc-extras { position: absolute; left: 16px; right: 16px; bottom: -40px; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
-  .vpc-extras button { font: inherit; font-size: 13px; font-weight: 600; background: #fff; border: 2px solid var(--vpc); border-radius: 999px; padding: 3px 11px 1px; cursor: pointer; color: var(--ink); }
-  .vpc-extras button[aria-pressed="true"] { border-color: var(--ink); }
+  ol.path { list-style: none; margin: 24px 0 0; padding: 0; counter-reset: n; }
+  ol.path li { counter-increment: n; position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px 0 14px 48px; border-top: 1px solid var(--rule); }
+  ol.path li:last-child { border-bottom: 1px solid var(--rule); }
+  ol.path li::before { content: counter(n); position: absolute; left: 0; top: 14px; width: 30px; height: 30px; border-radius: 50%; background: var(--soft); color: var(--muted); font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+  ol.path li.ok::before { background: var(--ok); color: #fff; content: "✓"; }
+  ol.path li.fail::before { background: var(--bad); color: #fff; content: "!"; }
+  .step { font-weight: 600; }
+  .what { grid-column: 1; color: var(--muted); font-size: 15px; }
+  .live { grid-column: 2; grid-row: 1 / span 2; align-self: center; text-align: right; font-size: 14px; color: var(--muted); }
+  li.ok .live { color: var(--ink); }
+  li.fail .live { color: var(--bad); }
 
-  /* Station explanation, attached under the map */
-  .explain { margin-top: 64px; display: grid; grid-template-columns: 220px 1fr 1fr 1fr; gap: 28px; border-top: 4px solid var(--line); padding-top: 18px; }
-  .explain h3 { margin: 0; font-size: 21px; line-height: 1.25; font-weight: 800; }
-  .explain h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
-  .explain p { margin: 0; font-size: 15px; }
-  .explain code { font-family: var(--font); font-weight: 600; }
+  .test { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 16px; background: var(--soft); border-radius: 8px; }
+  .test code { font-size: 14px; }
+  #armor { font-weight: 600; }
+  #armor.ok { color: var(--ok); } #armor.fail { color: var(--bad); }
 
-  @media (max-width: 900px) {
-    .map { grid-template-columns: 1fr; gap: 8px; }
-    .zone { flex-direction: column; align-items: stretch; padding: 40px 14px 12px; }
-    .station { flex-direction: row; align-items: flex-start; text-align: left; padding: 8px 0 8px 2px; gap: 14px; }
-    .station .label { display: flex; flex-direction: column; align-items: flex-start; }
-    .slive { max-width: none; min-height: 0; }
-    .spur { align-items: flex-start; }
-    .rail { width: 10px; }
-    .vpc-extras { position: static; margin: 6px 0 0 46px; flex-wrap: wrap; }
-    .zone .zlabel { left: 60px; }
-    .explain { grid-template-columns: 1fr; gap: 14px; margin-top: 28px; }
-  }
+  ul.safe { margin: 0; padding-left: 20px; }
+  ul.safe li { margin: 6px 0; }
 
-  /* ---------- Sections ---------- */
-  section.part { padding: 72px 0; border-bottom: 1px solid var(--rule); }
-  section.part h2 { font-size: 30px; line-height: 1.2; font-weight: 800; letter-spacing: -.015em; margin: 0 0 10px; }
-  section.part p.lede { color: var(--muted); font-size: 18px; max-width: 64ch; margin: 0 0 32px; }
-  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
-  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; gap: 36px; } }
-  h3.sub { font-size: 19px; font-weight: 800; margin: 0 0 14px; }
-
-  /* Who answered */
-  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 26px; }
-  @media (max-width: 700px) { .who { grid-template-columns: 1fr; } }
-  .bar { display: grid; grid-template-columns: minmax(120px, 170px) 1fr 32px; gap: 12px; align-items: center; margin: 8px 0; font-size: 15px; }
-  .bar .track { height: 12px; border-radius: 6px; background: var(--map); overflow: hidden; }
-  .bar .fill { height: 100%; border-radius: 6px; background: var(--line); transition: width .5s; }
-  .empty { color: var(--muted); font-size: 15px; }
-
-  /* Attacks + doors */
-  .attack { display: grid; grid-template-columns: 1fr auto; gap: 6px 18px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--rule); }
-  .attack:first-of-type { border-top: 1px solid var(--rule); }
-  .attack b { font-size: 17px; }
-  .attack .req { grid-column: 1; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-  .attack .btn { grid-column: 2; grid-row: 1 / span 2; padding: 9px 18px 7px; font-size: 15px; }
-  .attack .out { grid-column: 1 / -1; font-size: 15px; font-weight: 600; min-height: 0; }
-  .out.good { color: var(--ok); } .out.badc { color: var(--bad); }
-  .door { display: grid; grid-template-columns: 70px 1fr; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
-  .door:first-of-type { border-top: 1px solid var(--rule); }
-  .cut { position: relative; height: 22px; margin-top: 2px; }
-  .cut::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: repeating-linear-gradient(90deg, #9aa4af 0 8px, transparent 8px 13px); }
-  .cut::after { content: ""; position: absolute; left: 50%; top: 0; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: var(--bad);
-                -webkit-mask: linear-gradient(45deg, transparent 43%, #000 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, #000 43% 57%, transparent 57%); }
-  .cut i { position: absolute; left: 50%; top: 0; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; border: 3px solid var(--bad); background: #fff; }
-  .cut i::before, .cut i::after { content: ""; position: absolute; left: 3px; right: 3px; top: 7px; height: 2.5px; background: var(--bad); transform: rotate(45deg); }
-  .cut i::after { transform: rotate(-45deg); }
-  .door b { display: block; font-size: 17px; }
-  .door span { color: var(--muted); font-size: 15px; }
-
-  /* Admin line */
-  .adminmap { position: relative; background: var(--map); border-radius: 18px; padding: 28px 28px 24px; margin-bottom: 40px; }
-  .aline { display: flex; align-items: flex-start; gap: 0; position: relative; }
-  .aline + .aline { margin-top: 26px; }
-  .astop:not(:last-child)::after { content: ""; position: absolute; left: 14px; top: 10px; width: 100%; height: 8px; background: var(--admin); z-index: 0; }
-  .astop .dot, .astop b, .astop > span { position: relative; z-index: 1; }
-  .astop { position: relative; flex: 1; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--muted); }
-  .astop b { color: var(--ink); font-size: 16px; }
-  .astop .dot { width: 28px; height: 28px; border-color: var(--admin); border-width: 6px; }
-  .alabel { font-weight: 600; margin: 0 0 14px; font-size: 15px; }
-  .ends { display: flex; gap: 6px; flex-wrap: wrap; }
-  .ends span { display: inline-block; border-radius: 999px; padding: 2px 10px 1px; font-weight: 600; font-size: 13px; color: #fff; background: var(--c); }
-  @media (max-width: 760px) {
-    .aline { flex-direction: column; gap: 14px; padding-left: 0; }
-    .astop:not(:last-child)::after { left: 10px; top: 14px; width: 8px; height: calc(100% + 14px); }
-    .astop { flex-direction: row; align-items: center; gap: 14px; }
-  }
-  .cmd { display: flex; align-items: center; gap: 10px; background: var(--ink); color: #e8eaed; border-radius: 10px; padding: 12px 14px; margin: 10px 0 22px; }
-  .cmd code { flex: 1; overflow-x: auto; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
-  .cmd button { font: inherit; font-size: 13px; font-weight: 600; border: 0; border-radius: 999px; padding: 5px 12px 3px; background: #3a4553; color: #fff; cursor: pointer; }
-  table { width: 100%; border-collapse: collapse; font-size: 15px; }
-  th { text-align: left; font-weight: 600; color: var(--muted); padding: 10px 12px 10px 0; border-bottom: 2px solid var(--rule); vertical-align: bottom; }
-  td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
-  td b { font-weight: 600; }
-
-  /* Environments comparison */
-  .lines th.env { font-size: 17px; color: var(--ink); }
-  .lines th.env i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--c); margin-right: 8px; vertical-align: 0; }
-  .lines td.here, .lines th.here { background: color-mix(in srgb, var(--line) 7%, #fff); }
-  .lines td, .lines th { padding-left: 12px; }
-  .lines a.go { font-weight: 600; }
-
-  footer { padding: 40px 0 56px; color: var(--muted); font-size: 14px; }
-
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .train, .dot, .bar .fill { transition: none; } }
+  footer { border-top: 1px solid var(--rule); padding: 20px 0 40px; color: var(--muted); font-size: 14px; }
+  @media (max-width: 560px) { .name { font-size: 16px; } .switch a { padding: 6px 12px; } ol.path li { grid-template-columns: 1fr; } .live { grid-column: 1; grid-row: auto; text-align: left; } }
 </style>
 </head>
 <body>
 
-<header class="top">
+<header>
   <div class="wrap">
-    <a class="brand" href="#map" aria-label="GCP Datacenter"><span class="roundel" aria-hidden="true"></span><span class="word">GCP Datacenter</span></a>
-    <nav class="sections" aria-label="Sections">
-      <a href="#map">The map</a>
-      <a href="#answered">Who answered</a>
-      <a href="#security">Try to get in</a>
-      <a href="#admin">Admin access</a>
-      <a href="#lines">Environments</a>
-    </nav>
-    <nav class="switch" aria-label="Environment" id="switch"><span class="hint">You are on</span></nav>
+    <span class="name">GCP Datacenter</span>
+    <nav class="switch" id="switch" aria-label="Ambiente"></nav>
   </div>
 </header>
 
-<main>
-<!-- ===================== The map ===================== -->
-<section class="hero" id="map">
-  <div class="wrap">
-    <h1>Follow one request through the ${env} datacenter</h1>
-    <p class="intro">Every visit rides this line from your browser to the database and back. Each stop is a real machine or Google Cloud service; the names below are the ones that answered you just now. Select any stop to see what it does.</p>
-    <div class="run">
-      <button class="btn" id="go">Send a request</button>
-      <span class="state" id="state" aria-live="polite">Ready.</span>
-    </div>
+<main class="wrap">
+  <h1>Recorrido de una solicitud en ${env}</h1>
+  <p class="lead">Cada visita pasa por estas capas, en orden, hasta la base de datos. Los datos son en vivo: muestran los servidores que te respondieron.</p>
+  <button id="go">Enviar solicitud</button>
 
-    <div class="map" id="mapbox">
-      <div class="rail" id="rail" aria-hidden="true"></div>
-      <div class="train" id="train" aria-hidden="true"></div>
+  <ol class="path">
+    <li id="s-you"><span class="step">Tú</span><span class="what">Tu navegador, desde internet</span><span class="live" id="l-you"></span></li>
+    <li id="s-edge"><span class="step">Balanceador de carga y Cloud Armor</span><span class="what">La única dirección pública; filtra ataques y limita a 100 solicitudes por minuto</span><span class="live" id="l-edge"></span></li>
+    <li id="s-web"><span class="step">Servidores web</span><span class="what">Sin IP pública, en tres zonas; se reemplazan solos si fallan</span><span class="live" id="l-web"></span></li>
+    <li id="s-ilb"><span class="step">Balanceador interno</span><span class="what">Dirección privada ${app_lb_ip}, solo dentro de la red</span><span class="live" id="l-ilb"></span></li>
+    <li id="s-app"><span class="step">Servidores de aplicación</span><span class="what">Leen la contraseña de Secret Manager con su propia identidad</span><span class="live" id="l-app"></span></li>
+    <li id="s-db"><span class="step">Base de datos</span><span class="what">Cloud SQL, solo con IP privada y cifrada con nuestra llave</span><span class="live" id="l-db"></span></li>
+  </ol>
 
-      <div class="zone z-internet">
-        <span class="zlabel"><b>The internet</b></span>
-        <button class="station" data-k="you"><span class="dot"></span><span class="label"><span class="sname">You</span><span class="slive" id="l-you">your browser</span></span></button>
-      </div>
-      <div class="zone z-edge">
-        <span class="zlabel"><b>Google's edge</b><br>public, global</span>
-        <button class="station" data-k="edge"><span class="dot"></span><span class="label"><span class="sname">Load balancer + Cloud Armor</span><span class="slive" id="l-edge">the only public address</span></span></button>
-      </div>
-      <div class="zone z-vpc">
-        <span class="zlabel"><b>Our private network</b><br>${env}-vpc, ${cidr}, ${region}</span>
-        <button class="station" data-k="web"><span class="dot"></span><span class="label"><span class="sname">Web servers</span><span class="slive" id="l-web">nginx, ${web_subnet}</span></span></button>
-        <button class="station" data-k="ilb"><span class="dot"></span><span class="label"><span class="sname">Internal load balancer</span><span class="slive" id="l-ilb">${app_lb_ip}, private</span></span></button>
-        <div class="station" data-k="app" role="button" tabindex="0"><span class="dot"></span><span class="label"><span class="sname">App servers</span><span class="slive" id="l-app">API, ${app_subnet}</span>
-          <span class="spur"><button data-k="secret">Secret Manager</button></span></span></div>
-        <div class="vpc-extras"><span>Also in this network:</span><button data-k="firewall">Firewall</button><button data-k="nat">Cloud NAT</button><button data-k="dns">Private DNS</button></div>
-      </div>
-      <div class="zone z-managed">
-        <span class="zlabel"><b>Google-managed</b><br>${psa_range}</span>
-        <div class="station" data-k="db" role="button" tabindex="0"><span class="dot"></span><span class="label"><span class="sname">Database</span><span class="slive" id="l-db">Cloud SQL, Postgres 16</span>
-          <span class="spur"><button data-k="kms">Cloud KMS</button></span></span></div>
-      </div>
-    </div>
-
-    <div class="explain" id="explain" aria-live="polite"></div>
+  <h2>Prueba de seguridad</h2>
+  <div class="test">
+    <button class="secondary" id="attack">Enviar un ataque</button>
+    <span>Solicitud con <code>&lt;script&gt;</code> (cross-site scripting)</span>
+    <span id="armor" aria-live="polite"></span>
   </div>
-</section>
 
-<!-- ===================== Who answered ===================== -->
-<section class="part" id="answered">
-  <div class="wrap">
-    <h2>Which machines answered</h2>
-    <p class="lede">The load balancers spread visits over every healthy machine, across three zones. Send 20 requests and see who answered each tier. When traffic grows, the autoscaler adds machines and new names show up here.</p>
-    <button class="btn quiet" id="burst">Send 20 requests</button>
-    <div class="who">
-      <div><h3 class="sub">Web servers</h3><div id="bars-web"><p class="empty">Nothing sent yet.</p></div></div>
-      <div><h3 class="sub">App servers</h3><div id="bars-app"><p class="empty">Nothing sent yet.</p></div></div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== Security ===================== -->
-<section class="part" id="security">
-  <div class="wrap">
-    <h2>Try to get in</h2>
-    <p class="lede">Send a real attack at this site and watch where it stops. Then see the doors that were never built: some paths simply don't exist in this network.</p>
-    <div class="cols">
-      <div>
-        <h3 class="sub">Send an attack</h3>
-        <div class="attack"><b>A normal visit</b><span class="req" id="r-normal"></span><button class="btn quiet" data-t="normal">Send it</button><span class="out" id="o-normal"></span></div>
-        <div class="attack"><b>Cross-site scripting</b><span class="req" id="r-xss"></span><button class="btn quiet" data-t="xss">Send it</button><span class="out" id="o-xss"></span></div>
-        <div class="attack"><b>SQL injection</b><span class="req" id="r-sqli"></span><button class="btn quiet" data-t="sqli">Send it</button><span class="out" id="o-sqli"></span></div>
-        <p class="empty" style="margin-top:14px">Cloud Armor checks every request at Google's edge with the OWASP rules, and limits each visitor to 100 requests a minute.</p>
-      </div>
-      <div>
-        <h3 class="sub">Doors that don't exist</h3>
-        <div class="door"><div class="cut"><i></i></div><div><b>Internet to any server</b><span>No server has a public address. Only the load balancer is reachable, and servers download updates through Cloud NAT, which only lets connections out.</span></div></div>
-        <div class="door"><div class="cut"><i></i></div><div><b>Web servers to the database</b><span>An outbound firewall rule (${env}-deny-web-to-db) blocks it, and web servers can't read the password anyway. Tested from inside a web server: blocked and logged.</span></div></div>
-        <div class="door"><div class="cut"><i></i></div><div><b>One environment to another</b><span>dev, qa and prod are separate networks. The admin hub connects to each of them, but never one to the other. Tested: a dev server can't reach prod.</span></div></div>
-        <div class="door"><div class="cut"><i></i></div><div><b>Anyone but the app to the password</b><span>Only the app servers' identity (${env}-app-sa) may read it from Secret Manager. Any other read raises an alert.</span></div></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== Admin ===================== -->
-<section class="part" id="admin">
-  <div class="wrap">
-    <h2>How the team gets in</h2>
-    <p class="lede">Admins ride their own line. Google checks who they are before anything opens, and every session is logged. Nobody can connect from the internet directly.</p>
-
-    <div class="adminmap">
-      <p class="alabel">Straight to a server</p>
-      <div class="aline">
-        <div class="astop"><span class="dot"></span><b>Admin</b>Google account in ssh_admins</div>
-        <div class="astop"><span class="dot"></span><b>Identity-Aware Proxy</b>checks identity, opens a tunnel</div>
-        <div class="astop"><span class="dot"></span><b>A web or app server</b>port 22, ${env}</div>
-      </div>
-      <p class="alabel" style="margin-top:30px">Through the admin hub</p>
-      <div class="aline">
-        <div class="astop"><span class="dot"></span><b>Admin</b>same check</div>
-        <div class="astop"><span class="dot"></span><b>Identity-Aware Proxy</b></div>
-        <div class="astop"><span class="dot"></span><b>Bastion</b>hub-vpc, 10.0.0.0/16</div>
-        <div class="astop"><span class="dot"></span><b>Network Connectivity Center</b>joins the hub to each environment</div>
-        <div class="astop"><span class="dot"></span><b>Any environment</b><span class="ends" id="ends"></span></div>
-      </div>
-    </div>
-
-    <div class="cols">
-      <div>
-        <h3 class="sub">The commands</h3>
-        <div>Open a tunnel to a server:</div>
-        <div class="cmd"><code>gcloud compute ssh &lt;server&gt; --zone &lt;zone&gt; --tunnel-through-iap</code><button>Copy</button></div>
-        <div>Or log in to the bastion first:</div>
-        <div class="cmd"><code>gcloud compute ssh hub-bastion --zone ${region}-a --tunnel-through-iap</code><button>Copy</button></div>
-        <h3 class="sub">How a change reaches production</h3>
-        <table>
-          <tr><td><b>Write it</b></td><td>In Terraform, on a branch. One module per building block.</td></tr>
-          <tr><td><b>Check it</b></td><td>./scripts/check.sh formats, validates and scans for security issues.</td></tr>
-          <tr><td><b>Review it</b></td><td>terraform plan lists every create, change and delete, in a pull request.</td></tr>
-          <tr><td><b>Apply it</b></td><td>dev first, then qa, then prod. Same code, so qa predicts prod.</td></tr>
-        </table>
-      </div>
-      <div>
-        <h3 class="sub">Who can do what</h3>
-        <table>
-          <tr><th>Identity</th><th>Can</th><th>Can't</th></tr>
-          <tr><td><b>${env}-web-sa</b><br>web servers</td><td>Serve pages, call the app servers, write logs</td><td>Read the password or reach the database</td></tr>
-          <tr><td><b>${env}-app-sa</b><br>app servers</td><td>Read the password, query the database over SSL</td><td>Anything else in the project</td></tr>
-          <tr><td><b>Cloud SQL agent</b><br>Google</td><td>Use our encryption key</td><td>Any other key</td></tr>
-          <tr><td><b>Admins</b><br>ssh_admins</td><td>Open logged tunnels through IAP</td><td>Connect from the internet</td></tr>
-        </table>
-        <p class="empty" style="margin-top:16px">An uptime check loads this site every minute from several regions and raises an alert if it fails for two minutes. Security events are kept for 90 days.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== Environments ===================== -->
-<section class="part" id="lines">
-  <div class="wrap">
-    <h2>Three environments, one codebase</h2>
-    <p class="lede">dev, qa and prod come from the same Terraform code. Only a few settings differ, and they live in one file, terraform.tfvars. Their networks never overlap, so the admin hub can reach all three. Use the switch at the top, or the links below, to open another environment.</p>
-    <div style="overflow-x:auto"><table class="lines" id="compare"></table></div>
-  </div>
-</section>
+  <h2>Cómo se protege</h2>
+  <ul class="safe">
+    <li>Ningún servidor tiene IP pública: solo el balanceador recibe tráfico de internet.</li>
+    <li>El firewall bloquea todo, salvo las conexiones necesarias entre capas.</li>
+    <li>La contraseña de la base de datos está en Secret Manager y solo la aplicación puede leerla.</li>
+    <li>La base de datos está cifrada con nuestra propia llave (Cloud KMS) y exige conexiones SSL.</li>
+    <li>Los administradores entran solo por IAP, y cada sesión queda registrada.</li>
+  </ul>
 </main>
 
-<footer><div class="wrap">Built with Terraform on Google Cloud. This page only explains and reads: it can't change anything in the datacenter. <span id="served"></span></div></footer>
+<footer><div class="wrap">Construido con Terraform en Google Cloud.</div></footer>
 
 <script>
 (function () {
   "use strict";
   var ENV = "${env}";
   var SITES = ${jsonencode(sites)};
-  var ORDER = ["dev", "qa", "prod"];
-  var COLORS = { dev: "#1a73e8", qa: "#e37400", prod: "#d93025" };
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.documentElement.style.setProperty("--line", COLORS[ENV] || "#5b6675");
-
   function byId(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function getJSON(url) {
-    var t0 = performance.now();
-    return fetch(url, { cache: "no-store" }).then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json().then(function (d) { return { ms: Math.round(performance.now() - t0), data: d }; });
-    });
-  }
-  function wait(ms) { return new Promise(function (res) { setTimeout(res, reduce ? 0 : ms); }); }
-  var envs = ORDER.filter(function (e) { return SITES[e]; });
 
-  // ---------- Environment switch (keeps the section you're on) ----------
-  var sw = byId("switch");
-  envs.forEach(function (e) {
+  // Environment switch: opens the same page in another environment
+  ["dev", "qa", "prod"].forEach(function (e) {
+    if (!SITES[e]) return;
     var a = document.createElement("a");
     a.textContent = e;
-    a.style.setProperty("--c", COLORS[e]);
-    if (e === ENV) { a.setAttribute("aria-current", "page"); a.href = "#map"; }
-    else { a.href = SITES[e].url + "/"; a.addEventListener("click", function () { a.href = SITES[e].url + "/" + location.hash; }); }
-    sw.appendChild(a);
+    if (e === ENV) { a.setAttribute("aria-current", "page"); a.href = "./"; } else { a.href = SITES[e].url + "/"; }
+    byId("switch").appendChild(a);
   });
-  byId("ends").innerHTML = envs.map(function (e) { return '<span style="--c:' + COLORS[e] + '">' + e + "</span>"; }).join("");
 
-  // ---------- What each stop is ----------
-  var INFO = {
-    you: ["You", "Your browser, anywhere on the internet.", "It only ever talks to one public address, the load balancer's. Every machine behind it is private.", "Nothing: this is you."],
-    edge: ["Load balancer + Cloud Armor", "The single public entry point. It holds the HTTPS certificate, and Cloud Armor inspects every request for attacks and limits each visitor to 100 a minute.", "One stable address in front of many servers. Traffic only goes to healthy servers, and attacks stop at Google's edge, before any server sees them.", "modules/external_lb and modules/cloud_armor"],
-    web: ["Web servers", "nginx on Debian, in a managed group spread over three zones. They serve this page and pass /api/ requests on to the app servers.", "If a server fails its health check, the group replaces it on its own. When CPU climbs, the autoscaler adds servers.", "modules/instance_template and modules/mig"],
-    ilb: ["Internal load balancer", "A private load balancer at ${app_lb_ip}, reachable only inside this network.", "The web servers call one fixed address and never need to know which app servers exist right now.", "modules/internal_lb"],
-    app: ["App servers", "A small API on port 8080. It fetches the database password from Secret Manager with its own identity, then queries the database over SSL.", "Business logic stays apart from the public-facing web tier, and only this tier may touch the data.", "modules/datacenter/startup/app.sh"],
-    db: ["Database", "Cloud SQL running PostgreSQL 16, with a private address only, daily backups and point-in-time recovery. In prod a standby copy waits in another zone.", "Google handles patching, backups and failover, so we only manage the data.", "modules/cloud_sql and modules/psa"],
-    secret: ["Secret Manager", "Holds the database password, which Terraform generated. Only the app servers' identity can read it.", "No password in the code, in server settings or on disk. Any other reader triggers an alert.", "modules/secret"],
-    kms: ["Cloud KMS", "Our own encryption key for the database and its backups, rotated every 90 days.", "We control the key: disable it and the data becomes unreadable.", "modules/kms_key"],
-    firewall: ["Firewall", "Blocks everything by default, then allows only: the load balancer to web servers, web servers to app servers on 8080, and SSH from IAP or the admin hub.", "Rules target identities, not addresses, so they keep working when servers are replaced. Every denied attempt is logged.", "modules/firewall"],
-    nat: ["Cloud NAT", "Lets servers without a public address download updates.", "Connections can go out, but nothing on the internet can start one in.", "modules/router_nat"],
-    dns: ["Private DNS", "Internal names such as db.${env}.internal and app.${env}.internal, visible only in this network.", "If the database ever gets a new address, one record changes and the app doesn't.", "modules/dns_zone"]
-  };
-  var current = null;
-  function select(k) {
-    var d = INFO[k]; if (!d) return;
-    current = k;
-    var all = document.querySelectorAll("[data-k]");
-    for (var i = 0; i < all.length; i++) all[i].setAttribute("aria-pressed", all[i].getAttribute("data-k") === k ? "true" : "false");
-    byId("explain").innerHTML = "<h3>" + d[0] + "</h3><div><h4>What it does</h4><p>" + d[1] + "</p></div><div><h4>Why it's there</h4><p>" + d[2] +
-      "</p></div><div><h4>Built by</h4><p><code>" + d[3] + "</code></p></div>";
-  }
-  var clickable = document.querySelectorAll("[data-k]");
-  for (var c = 0; c < clickable.length; c++) {
-    clickable[c].addEventListener("click", function (ev) { ev.stopPropagation(); select(this.getAttribute("data-k")); });
-    clickable[c].addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(this.getAttribute("data-k")); } });
-  }
-  select("edge");
-
-  // ---------- Rail and train geometry ----------
-  var stations = ["you", "edge", "web", "ilb", "app", "db"].map(function (k) { return document.querySelector('.station[data-k="' + k + '"]'); });
-  var box = byId("mapbox"), rail = byId("rail"), train = byId("train");
-  function center(st) {
-    var d = st.querySelector(".dot").getBoundingClientRect(), b = box.getBoundingClientRect();
-    return { x: d.left - b.left + d.width / 2, y: d.top - b.top + d.height / 2 };
-  }
-  function layout() {
-    var a = center(stations[0]), z = center(stations[stations.length - 1]);
-    if (Math.abs(z.y - a.y) < 4) { rail.style.cssText = "left:" + a.x + "px;top:" + (a.y - 5) + "px;width:" + (z.x - a.x) + "px;height:10px"; }
-    else { rail.style.cssText = "left:" + (a.x - 5) + "px;top:" + a.y + "px;width:10px;height:" + (z.y - a.y) + "px"; }
-  }
-  function moveTrain(i) { var p = center(stations[i]); train.style.left = p.x + "px"; train.style.top = p.y + "px"; train.style.opacity = 1; }
-  window.addEventListener("resize", function () { layout(); });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
-  layout();
-
-  // ---------- Send a request: the train rides as each tier answers ----------
-  function mark(k, ok, text) {
-    var st = document.querySelector('.station[data-k="' + k + '"]');
-    st.classList.remove("on", "fail"); st.classList.add(ok ? "on" : "fail");
-    if (text !== undefined) byId("l-" + k).innerHTML = text;
-  }
-  function ms(n) { return ' <span class="ms">' + n + " ms</span>"; }
-  var running = false;
-  function ride() {
-    if (running) return; running = true;
-    var go = byId("go"); go.disabled = true;
-    stations.forEach(function (s) { s.classList.remove("on", "fail"); });
-    byId("state").textContent = "Riding the line...";
-    var secure = location.protocol === "https:";
-    var web = getJSON("/web.json"), app = getJSON("/api/"), db = getJSON("/api/db");
-    moveTrain(0);
-    mark("you", secure, secure ? "encrypted (HTTPS)" : "plain HTTP");
-    function fail(k, msg) { return function () { mark(k, false, msg); throw new Error(k); }; }
-    wait(450).then(function () { return web; })
-      .then(function (r) { moveTrain(1); mark("edge", true, "checked and passed"); return wait(550).then(function () { moveTrain(2); mark("web", true, esc(r.data.host) + ", zone " + esc(r.data.zone) + ms(r.ms)); }); }, fail("edge", "didn't answer"))
-      .then(function () { return wait(550); })
-      .then(function () { moveTrain(3); mark("ilb", true, "app." + ENV + ".internal"); return wait(550).then(function () { return app; }); })
-      .then(function (r) { moveTrain(4); mark("app", true, esc(r.data.host) + ", zone " + esc(r.data.zone || "?") + ms(r.ms)); return wait(550).then(function () { return db; }); }, fail("app", "didn't answer"))
-      .then(function (r) {
-        moveTrain(5);
-        if (r.data.database === "connected") { mark("db", !!r.data.ssl, esc(r.data.version) + (r.data.ssl ? ", over SSL" : ", without SSL") + ms(r.ms)); byId("state").textContent = "Done. Your request reached the database and came back."; }
-        else { mark("db", false, "error: " + esc(r.data.error)); byId("state").textContent = "The database didn't answer."; }
-      }, fail("db", "didn't answer"))
-      .catch(function (e) { byId("state").textContent = "The request stopped at a stop marked in red. Try again in a minute."; })
-      .then(function () { running = false; go.disabled = false; byId("served").textContent = "Last request at " + new Date().toLocaleTimeString() + "."; });
-  }
-  byId("go").addEventListener("click", ride);
-  setTimeout(ride, 400);
-
-  // ---------- Who answered ----------
-  function bars(counts) {
-    var keys = Object.keys(counts).sort(), total = 0;
-    if (!keys.length) return '<p class="empty">No answers. Try again in a minute.</p>';
-    keys.forEach(function (k) { total += counts[k]; });
-    return keys.map(function (k) {
-      return '<div class="bar"><span>' + esc(k) + '</span><span class="track"><span class="fill" style="display:block;width:' + Math.round(100 * counts[k] / total) + '%"></span></span><span>' + counts[k] + "</span></div>";
-    }).join("");
-  }
-  byId("burst").addEventListener("click", function () {
-    var b = this, web = {}, app = {}, calls = [];
-    b.disabled = true; b.textContent = "Sending...";
-    for (var i = 0; i < 10; i++) {
-      calls.push(getJSON("/web.json").then(function (r) { web[r.data.host] = (web[r.data.host] || 0) + 1; }).catch(function () {}));
-      calls.push(getJSON("/api/").then(function (r) { app[r.data.host] = (app[r.data.host] || 0) + 1; }).catch(function () {}));
-    }
-    Promise.all(calls).then(function () {
-      byId("bars-web").innerHTML = bars(web); byId("bars-app").innerHTML = bars(app);
-      b.textContent = "Send 20 more";
-      setTimeout(function () { b.disabled = false; }, 10000);
+  function set(id, ok, text) { byId("s-" + id).className = ok ? "ok" : "fail"; byId("l-" + id).innerHTML = text; }
+  function timed(url) {
+    var t0 = performance.now();
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json().then(function (d) { return { d: d, ms: Math.round(performance.now() - t0) }; });
     });
-  });
-
-  // ---------- Attacks ----------
-  var ATT = {
-    normal: { show: "/?q=hello", path: "/?q=hello", expect: 200 },
-    xss: { show: "/?q=<script>alert(1)<\/script>", path: "/?q=" + encodeURIComponent("<scr" + "ipt>alert(1)</scr" + "ipt>"), expect: 403 },
-    sqli: { show: "/?id=1' OR '1'='1", path: "/?id=" + encodeURIComponent("1' OR '1'='1"), expect: 403 }
-  };
-  Object.keys(ATT).forEach(function (k) { byId("r-" + k).textContent = ATT[k].show; });
-  var abtn = document.querySelectorAll("[data-t]");
-  for (var a = 0; a < abtn.length; a++) abtn[a].addEventListener("click", function () {
-    var k = this.getAttribute("data-t"), t = ATT[k], out = byId("o-" + k);
-    out.textContent = "Sending..."; out.className = "out";
-    fetch(t.path, { cache: "no-store" }).then(function (r) {
-      var msg = r.status === 403 ? "Blocked by Cloud Armor at Google's edge (HTTP 403). No server ever saw it." :
-                r.status === 429 ? "Slowed down: more than 100 requests this minute (HTTP 429)." :
-                r.status === 200 ? "Let through (HTTP 200): nothing suspicious in it." : "Answered with HTTP " + r.status + ".";
-      out.textContent = msg; out.className = "out " + (r.status === t.expect ? "good" : "badc");
-    }).catch(function () { out.textContent = "No answer. Check the connection and try again."; out.className = "out badc"; });
-  });
-
-  // ---------- Environments comparison ----------
-  function row(label, fn) {
-    return "<tr><th>" + label + "</th>" + envs.map(function (e) { return '<td class="' + (e === ENV ? "here" : "") + '">' + fn(SITES[e], e) + "</td>"; }).join("") + "</tr>";
-  }
-  var head = "<tr><th></th>" + envs.map(function (e) {
-    return '<th class="env' + (e === ENV ? " here" : "") + '" style="--c:' + COLORS[e] + '"><i></i>' + e + (e === ENV ? ", you are here" : "") + "</th>";
-  }).join("") + "</tr>";
-  byId("compare").innerHTML = head +
-    row("Network", function (s) { return esc(s.cidr); }) +
-    row("Servers per tier", function (s) { return s.vms.min_replicas + " to " + s.vms.max_replicas + ", " + esc(s.vms.machine_type); }) +
-    row("Database", function (s) { return s.sql.availability_type === "REGIONAL" ? "High availability: a standby in another zone" : "Single zone"; }) +
-    row("Delete protection", function (s) { return s.sql.deletion_protection ? "On: can't be deleted by mistake" : "Off: easy to rebuild"; }) +
-    row("Site", function (s, e) { return e === ENV ? "This page" : '<a class="go" href="' + esc(s.url) + '/">Open ' + e + "</a>"; });
-
-  // ---------- Arriving from the switch: go to the section that was open ----------
-  if (location.hash.length > 1 && byId(location.hash.slice(1))) {
-    var target = byId(location.hash.slice(1));
-    setTimeout(function () { target.scrollIntoView({ behavior: "auto" }); }, 60);
   }
 
-  // ---------- Copy buttons ----------
-  var copies = document.querySelectorAll(".cmd button");
-  for (var p = 0; p < copies.length; p++) copies[p].addEventListener("click", function () {
-    var b = this;
-    navigator.clipboard.writeText(b.previousElementSibling.textContent).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); });
+  function run() {
+    var go = byId("go"); go.disabled = true;
+    ["you", "edge", "web", "ilb", "app", "db"].forEach(function (k) { byId("s-" + k).className = ""; byId("l-" + k).textContent = ""; });
+    var https = location.protocol === "https:";
+    set("you", https, https ? "Conexión cifrada (HTTPS)" : "Sin cifrar (HTTP)");
+    var web = timed("/web.json").then(function (r) {
+      set("edge", true, "Revisada y aceptada");
+      set("web", true, esc(r.d.host) + "<br>" + esc(r.d.zone) + ", " + r.ms + " ms");
+    }).catch(function () { set("edge", false, "Sin respuesta"); set("web", false, "Sin respuesta"); });
+    var app = timed("/api/").then(function (r) {
+      set("ilb", true, "app." + ENV + ".internal");
+      set("app", true, esc(r.d.host) + "<br>" + esc(r.d.zone || "") + ", " + r.ms + " ms");
+    }).catch(function () { set("app", false, "Sin respuesta"); });
+    var db = timed("/api/db").then(function (r) {
+      if (r.d.database === "connected") set("db", !!r.d.ssl, esc(r.d.version) + "<br>" + (r.d.ssl ? "SSL" : "sin SSL") + ", " + r.ms + " ms");
+      else set("db", false, "Error: " + esc(r.d.error));
+    }).catch(function () { set("db", false, "Sin respuesta"); });
+    Promise.all([web, app, db]).then(function () { go.disabled = false; });
+  }
+  byId("go").addEventListener("click", run);
+  run();
+
+  byId("attack").addEventListener("click", function () {
+    var out = byId("armor"); out.textContent = "Enviando..."; out.className = "";
+    fetch("/?q=" + encodeURIComponent("<scr" + "ipt>alert(1)</scr" + "ipt>"), { cache: "no-store" }).then(function (r) {
+      if (r.status === 403) { out.textContent = "Bloqueado por Cloud Armor (HTTP 403)"; out.className = "ok"; }
+      else { out.textContent = "Respuesta HTTP " + r.status; out.className = "fail"; }
+    }).catch(function () { out.textContent = "Sin respuesta"; out.className = "fail"; });
   });
 })();
 </script>
