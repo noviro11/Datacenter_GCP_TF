@@ -24,12 +24,14 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 | VMs + autoscaling (MIG): no public IP, Shielded VM, OS Login, own service account per tier | Deployed |
 | Internal load balancer (web → app, fixed IP `10.2.2.250`), external load balancer (public, HTTP only), Cloud Armor (OWASP SQLi/XSS + 100 req/min per IP) | Deployed |
 | Private DNS: `db.dev.internal`, `app.dev.internal` | Deployed |
-| Public DNS: `dev.` / `qa.` / `prod.<domain>`, DNSSEC-signed (why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#private-and-public-dns)) | In code, waiting for a domain (`public_domain`) |
+| HTTPS on the external load balancer: Google-managed certificate for `<ip-with-dashes>.sslip.io` (or our own domain), TLS 1.2+ policy; no public DNS zone needed (why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#site-name-and-https-no-public-dns-zone)) | In code, not applied yet |
+| Email alerts (`alert_emails`): site down + unexpected secret read notify someone | In code, list empty |
 | App → DB: the API reads the password from Secret Manager and connects over SSL; demo page shows the live path | Deployed |
 | Monitoring: uptime check on the site + "site down" alert; Secret Manager audit logs + "unexpected secret read" alert | Deployed |
 | Security log bucket `security-logs` (90 days) + sink | Deployed (reading it needs `roles/logging.viewAccessor`) |
 | `qa` environment (`10.3.0.0/16`) | In code, not applied yet |
-| `prod` environment + hub (NCC) | Phase 2 |
+| `prod` environment: HA Cloud SQL (`REGIONAL`), deletion protection, `e2-small` VMs, 2-5 per tier | In code, commented out in `terraform.tfvars` |
+| Phase 2 hub: `hub-vpc` + IAP-only bastion (CMEK disk), NCC star (hub = center, each environment = edge, so dev and prod never talk) | In code, commented out (`hub` in `terraform.tfvars`) |
 
 ## Repository layout
 
@@ -53,7 +55,9 @@ Full explanation (request flow, network ranges, security building blocks): [docs
     ├── kms_key/          # encryption key for the database
     ├── secret/           # generated DB password in Secret Manager
     ├── cloud_sql/        # the database
-    ├── public_dns/       # public site names dev./qa./prod.<domain> (root, once per project)
+    ├── hub/              # Phase 2: hub VPC + bastion (root, once per project)
+    ├── bastion/          # Phase 2: the admins' jump host in the hub
+    ├── ncc/              # Phase 2: NCC star, hub at the center, environments as edges
     ├── project_services/ # turns on the GCP APIs (root, once per project)
     ├── iap_access/       # who can SSH through IAP (root, once per project)
     └── service_identity/ # Google's Cloud SQL agent (root, once per project)
@@ -169,7 +173,8 @@ trivy config --include-non-failures modules/cloud_sql
 | Command | What it shows / does |
 |---|---|
 | `terraform output datacenters` | Per environment: site URL, VPC, subnets, service accounts, KMS key, secret ID, Cloud SQL private IP, internal LB IP |
-| `terraform output public_dns` | Name servers to set at the registrar and the public address of each environment (once `public_domain` is set) |
+| `gcloud compute ssl-certificates list --global` | Status of the HTTPS certificates (`PROVISIONING` → `ACTIVE`, 15-60 min after apply) |
+| `terraform output hub` | Bastion name/zone/IP and NCC spokes (once `hub` is set) |
 | `terraform state list` | Every resource Terraform manages |
 | `terraform plan -target='module.datacenter["dev"]'` | Preview changes for one environment only |
 | `terraform destroy` | Deletes everything in the state (only on purpose, e.g. after a demo) |
@@ -181,12 +186,21 @@ trivy config --include-non-failures modules/cloud_sql
 | `project_id` | GCP project everything is deployed to |
 | `region` | Region for subnets, KMS, Cloud SQL, VMs |
 | `ssh_admins` | Who can SSH to the VMs through IAP, e.g. `"group:datacenter-admins@example.com"`; empty = nobody. Prefer a group |
-| `public_domain` | Domain we own for the public site names (`dev.<domain>`, `qa.<domain>`, `prod.<domain>`); unset = no public DNS zone |
-| `environments` | One entry per environment: its `cidr` (must not overlap with another environment) and optional `flow_logs` settings |
+| `alert_emails` | Who gets an email when an alert fires; empty = incidents only show in the console |
+| `hub` | Phase 2: `{ cidr = "10.0.0.0/16" }` builds the hub VPC, bastion and NCC; unset = no hub |
+| `environments` | One entry per environment: its `cidr` (must not overlap with another environment, checked at plan), optional `flow_logs`, `domain` (own domain for HTTPS; unset = sslip.io), `https_redirect`, `sql` (`tier`, `availability_type`, `deletion_protection`) and `vms` (`machine_type`, `min_replicas`, `max_replicas`) |
 
 ### Adding an environment
 
-`qa` (`10.3.0.0/16`) and `prod` (`10.1.0.0/16`) are already written in `terraform.tfvars`, commented out. Uncommenting one builds another complete datacenter (`qa-vpc`, `qa-sql-...`) from the same code; a `plan` with `qa` on shows the full copy. Before building prod for real, make it stricter: `deletion_protection = true` and `availability_type = "REGIONAL"` on Cloud SQL.
+`qa` (`10.3.0.0/16`) and `prod` (`10.1.0.0/16`) are already written in `terraform.tfvars`, commented out. Uncommenting one builds another complete datacenter (`qa-vpc`, `qa-sql-...`) from the same code; a `plan` with `qa` on shows the full copy. The `prod` entry already carries the stricter settings (HA database with deletion protection, bigger VMs, 2 minimum).
+
+### Phase 2: hub and bastion
+
+Uncomment `hub = { cidr = "10.0.0.0/16" }` in `terraform.tfvars`. It builds `hub-vpc` with one bastion VM (no public IP, reached through IAP) and connects every environment to it through NCC in a star: the bastion can reach the web and app VMs of every environment, but environments can't reach each other, and nothing in the hub can reach a database (only each environment's app tier talks to its Cloud SQL).
+
+```bash
+gcloud compute ssh hub-bastion --zone us-central1-a --tunnel-through-iap
+```
 
 ## Things that surprise people
 
@@ -196,6 +210,7 @@ trivy config --include-non-failures modules/cloud_sql
 - **Creating Cloud SQL takes ~15 minutes.**
 - **`Invalid for_each argument`**: `for_each` needs its keys at plan time. When a value is only known after apply (like a service agent's email), use a map with fixed keys: `{ sql = <email> }`.
 - **trivy doesn't check instance templates.** Its VM rules only look at standalone `google_compute_instance` resources; a template with a public IP and the default service account gets no finding. The VM settings (no public IP, Shielded VM, OS Login, own service account) are checked by review and on the live VMs after apply.
+- **HTTPS answers only after the certificate is `ACTIVE`** (15-60 min after the first apply). Leave `https_redirect` off until then, or port 80 would redirect to a site that doesn't answer yet. sslip.io names change if the LB IP changes; that just issues a new certificate.
 - **403 on apply after a clean plan**: `plan` checks the code, not your permissions. See the prerequisites above.
 - **The state contains secrets** (the generated DB password). That's why it lives in a private bucket and is never committed (`*.tfstate` is git-ignored).
 

@@ -20,7 +20,7 @@ module "project_services" {
     "sqladmin.googleapis.com",             # Cloud SQL
     "secretmanager.googleapis.com",        # DB password secret
     "cloudkms.googleapis.com",             # encryption keys (CMEK)
-    "dns.googleapis.com",                  # private DNS zones + public DNS zone
+    "dns.googleapis.com",                  # private DNS zones
     "iap.googleapis.com",                  # SSH through IAP
     "logging.googleapis.com",              # log sink
     "monitoring.googleapis.com",           # uptime checks, alerts
@@ -48,35 +48,70 @@ module "sql_service_agent" {
 
 // Step 31 (project-wide): secret read audit logs, security log bucket + sink, alert on unexpected secret reads
 module "security_logging" {
-  source     = "./modules/security_logging"
-  project_id = var.project_id
+  source                = "./modules/security_logging"
+  project_id            = var.project_id
+  notification_channels = local.notification_channels
 
   depends_on = [module.project_services]
+}
+
+// Who gets an email when an alert fires (site down, unexpected secret read); one channel per address
+resource "google_monitoring_notification_channel" "email" {
+  for_each = toset(var.alert_emails)
+
+  display_name = "Datacenter alerts: ${each.key}"
+  type         = "email"
+  labels       = { email_address = each.key }
+
+  depends_on = [module.project_services]
+}
+
+locals {
+  notification_channels = [for channel in google_monitoring_notification_channel.email : channel.id]
+
+  // Bastion subnet of the hub (first /24 of hub.cidr), allowed to SSH to every environment's VMs over NCC
+  admin_ranges = var.hub == null ? [] : [cidrsubnet(var.hub.cidr, 8, 1)]
 }
 
 module "datacenter" {
   source   = "./modules/datacenter"
   for_each = var.environments
 
-  env               = each.key
-  project_id        = var.project_id
-  region            = var.region
-  cidr              = each.value.cidr
-  flow_logs         = each.value.flow_logs
-  sql_service_agent = module.sql_service_agent.member
+  env                   = each.key
+  project_id            = var.project_id
+  region                = var.region
+  cidr                  = each.value.cidr
+  flow_logs             = each.value.flow_logs
+  sql_service_agent     = module.sql_service_agent.member
+  domain                = each.value.domain
+  https_redirect        = each.value.https_redirect
+  sql                   = each.value.sql
+  vms                   = each.value.vms
+  admin_ranges          = local.admin_ranges
+  notification_channels = local.notification_channels
 
   depends_on = [module.project_services]
 }
 
-// Public names of the sites (dev.<domain>, qa.<domain>, prod.<domain>), once per project because the domain is shared;
-// only built when public_domain is set, since it needs a domain we own
-module "public_dns" {
-  source = "./modules/public_dns"
-  count  = var.public_domain == null ? 0 : 1
+// Phase 2: hub VPC with the admins' bastion (only when hub is set in terraform.tfvars)
+module "hub" {
+  source = "./modules/hub"
+  count  = var.hub == null ? 0 : 1
 
-  zone_name = "public-${replace(var.public_domain, ".", "-")}"
-  dns_name  = "${var.public_domain}."
-  records   = { for env, dc in module.datacenter : env => dc.site_ip }
+  project_id = var.project_id
+  region     = var.region
+  cidr       = var.hub.cidr
+  flow_logs  = var.hub.flow_logs
 
   depends_on = [module.project_services]
+}
+
+// Phase 2: NCC star, hub VPC at the center and every environment as an edge (edges can't reach each other)
+module "ncc" {
+  source = "./modules/ncc"
+  count  = var.hub == null ? 0 : 1
+
+  name       = "datacenter-hub"
+  center_vpc = module.hub[0].vpc_self_link
+  edge_vpcs  = { for env, dc in module.datacenter : env => dc.vpc_self_link }
 }

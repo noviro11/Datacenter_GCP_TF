@@ -1,5 +1,5 @@
 output "datacenters" {
-  description = "Per environment: VPC name, subnets, service account emails and psa range"
+  description = "Per environment: VPC, subnets, service accounts, PSA range, KMS key, secret, Cloud SQL, site URLs (HTTP + HTTPS) and internal LB IP"
   value = {
     for env, dc in module.datacenter : env => {
       vpc_name         = dc.vpc_name
@@ -10,15 +10,17 @@ output "datacenters" {
       db_password      = dc.db_password_secret_id
       sql              = dc.sql
       site_url         = dc.site_url
+      https_url        = dc.https_url
+      certificate      = dc.certificate_name
       app_lb_ip        = dc.app_lb_ip
     }
   }
 }
 
-output "public_dns" {
-  description = "Public DNS: name servers to set at the registrar and the site address of each environment (null when public_domain is not set)"
-  value = var.public_domain == null ? null : {
-    name_servers = module.public_dns[0].name_servers
-    sites        = { for env in keys(module.datacenter) : env => "http://${env}.${var.public_domain}" }
+output "hub" {
+  description = "Phase 2: bastion to SSH into (gcloud compute ssh <name> --zone <zone> --tunnel-through-iap) and NCC spokes (null when hub is not set)"
+  value = var.hub == null ? null : {
+    bastion = module.hub[0].bastion
+    spokes  = module.ncc[0].spokes
   }
 }

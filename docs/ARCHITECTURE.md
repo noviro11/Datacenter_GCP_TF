@@ -7,8 +7,8 @@ The diagram shows one environment (`dev`) at the end of Phase 1, drawn the way G
 ## How a request flows
 The numbers match the blue badges in the diagram.
 
-1. The visitor's browser asks **public Cloud DNS** for `dev.<domain>` and gets back the public IP of the external load balancer.
-2. The browser sends the HTTP request to the **external load balancer**. **Cloud Armor** checks it first: it blocks attacks (SQL injection, XSS) and rate-limits each visitor.
+1. The visitor's browser looks up the site name (`<ip-with-dashes>.sslip.io`, or our own domain once we have one) and gets back the public IP of the external load balancer. There's no public DNS zone of ours (see [Site name and HTTPS](#site-name-and-https-no-public-dns-zone)).
+2. The browser sends the HTTPS request to the **external load balancer**, which holds the Google-managed certificate. **Cloud Armor** checks it first: it blocks attacks (SQL injection, XSS) and rate-limits each visitor.
    - A **load balancer** is a traffic dispatcher: one address in front of several VMs. It sends each request to a VM that is up and skips any VM that fails its health check.
    - **External** means it faces the internet (visitors to web). **Internal** means it's private, inside the VPC (web to app).
 3. The load balancer sends the request to a healthy **web VM** in the web subnet. The VMs are spread over 3 zones.
@@ -34,7 +34,8 @@ The answer travels back the same way. Each tier only talks to its neighbour, so 
 - **qa** is where changes get tested before they reach prod. The socio formador asked for it.
 - Every environment gets its own VPC, VMs, load balancers, Cloud SQL, KMS key, secret, private DNS zone and alerts. The names start with the environment (`qa-vpc`, `qa-sql-xxxx`, ...).
 - The ranges never overlap. That's needed to connect the environments through the Phase 2 hub.
-- To build one, uncomment its entry in `terraform.tfvars`, then `plan`, review, `apply`. Before building prod, make Cloud SQL stricter: `deletion_protection = true` and `availability_type = "REGIONAL"`.
+- To build one, uncomment its entry in `terraform.tfvars`, then `plan`, review, `apply`. The `prod` entry is already stricter: `REGIONAL` (HA) Cloud SQL with `deletion_protection = true`, `e2-small` VMs, 2-5 per tier.
+- Overlapping ranges are refused at `plan` time (validation on `environments`).
 
 ## Network layout (dev)
 | Range | Use |
@@ -46,28 +47,37 @@ The answer travels back the same way. Each tier only talks to its neighbour, so 
 
 There's no data subnet. The database is Cloud SQL, which Google runs in its own network and gives a private IP from the PSA range. A subnet for database VMs was never used, so it was removed. If we ever run our own data VMs (a cache, batch workers), we add it back with one line in `modules/datacenter/main.tf`.
 
-## Private and public DNS
-DNS is a phone book: it turns a name into an IP. We use two separate kinds of zone.
-
-### Private DNS: names for the machines (one zone per environment)
+## Private DNS
+DNS is a phone book: it turns a name into an IP.
 - Zone `dev.internal.` contains `db.dev.internal` (Cloud SQL) and `app.dev.internal` (the internal load balancer). qa gets `qa.internal.` and prod gets `prod.internal.`.
 - It's visible **only inside that environment's VPC**. From the internet, and from the other environments, these names don't exist. So a dev server can never resolve or reach the prod database.
 - The app connects to `db.dev.internal` instead of a hard-coded IP. If the database is recreated or restored and gets a new IP, we update one record, not every VM.
 
-### Public DNS: a name for the visitors (one zone per project)
-- Zone `<domain>.` contains `dev.<domain>`, `qa.<domain>` and `prod.<domain>`. Each one points to that environment's external load balancer.
-- **Why we need it:**
-  1. **HTTPS needs a domain name.** Google-managed SSL certificates are issued for a name, never for a bare IP. Without a domain, visitor traffic stays unencrypted HTTP, which isn't acceptable for production.
-  2. **The public IP isn't permanent.** It's reserved, so it survives normal changes, but if the load balancer is ever recreated (destroy + apply, a rename) it gets a new IP. With DNS, visitors keep the same name and we update one record.
-  3. **People use names, not IPs.** `qa.<domain>` is easy to share and remember; `8.232.237.84` isn't. One name per environment also makes it obvious which one you're testing.
-- The zone is signed with **DNSSEC**, so resolvers can detect forged answers.
-- It's a **separate zone** from the private ones on purpose. Only the site names are public. Internal names like `db.dev.internal` never appear on the internet.
-- It's created **once per project**, in the root `main.tf`, because all environments share the same domain.
+## Site name and HTTPS (no public DNS zone)
+A public DNS zone was in the code to get a name for the site, mainly because **HTTPS needs a name**: Google-managed certificates are issued for a name, never for a bare IP. We have no domain, so the zone could never be turned on, and it was removed. HTTPS works without it:
+- Each environment's certificate is issued for `<ip-with-dashes>.sslip.io` (i.e: `8-232-237-84.sslip.io`). **sslip.io** is a free public DNS service that answers every name with the IP written in it, so the name points to our load balancer without any zone of ours. Google checks the name resolves to the LB and issues the certificate (15-60 minutes after apply), then renews it by itself.
+- The HTTPS proxy only accepts **TLS 1.2+ with modern ciphers** (`<env>-web-lb-tls` SSL policy).
+- Port 80 keeps serving the site (the uptime check uses it). Once the certificate is `ACTIVE`, set `https_redirect = true` for the environment so port 80 only redirects to HTTPS.
+- **When the client gives us a domain**: set `domain = "www.example.com"` on the environment and have whoever runs that domain's DNS add one A record to the LB IP. The certificate switches to that name. Still no zone for us to run.
+- If the LB is ever recreated, its IP and therefore the sslip.io name change; Terraform issues a new certificate for the new name.
 
-**Turning it on** (it needs a domain we own, from the client or a registrar):
-1. Set `public_domain = "<domain>"` in `terraform.tfvars`, then `plan`, review, `apply`.
-2. Run `terraform output public_dns` and copy the `name_servers` to the domain's registrar (plus the DS record, for DNSSEC).
-3. Next step after that: a Google-managed certificate and HTTPS (port 443) on the external load balancer.
+## Phase 2: hub and bastion (NCC)
+```
+                 IAP (admins)
+                     │ :22
+              ┌──────▼──────┐
+              │   hub-vpc   │  10.0.0.0/16, bastion subnet 10.0.1.0/24
+              │ hub-bastion │  no public IP, CMEK disk, OS Login
+              └──────┬──────┘
+          NCC star   │   (center)
+     ┌───────────────┼───────────────┐
+  dev-vpc (edge)  qa-vpc (edge)  prod-vpc (edge)
+```
+- **Hub VPC** (`modules/hub`): one subnet, one bastion VM, firewall = IAP to the bastion on 22, deny everything else. Built from the same blocks as an environment (vpc, subnet, service_account, firewall, kms_key).
+- **NCC in STAR topology** (`modules/ncc`): the hub is the *center*, each environment an *edge*. Edges exchange routes only with the center, so **dev and prod can never reach each other** (a mesh, NCC's default, would connect them).
+- Each environment gets one extra firewall rule, `<env>-allow-bastion-ssh`: SSH from the bastion subnet to its web and app VMs.
+- **Databases stay out of reach**: Cloud SQL sits behind the PSA peering, and a VPC spoke never exports peering routes, so the bastion has no route to any database. Only each environment's own app tier talks to its Cloud SQL.
+- Turn it on: uncomment `hub` in `terraform.tfvars`, `plan`, review, `apply`. Ranges must not overlap: hub `10.0.0.0/16`, prod `10.1`, dev `10.2`, qa `10.3`.
 
 ## Security building blocks
 - **Firewall**: deny all incoming traffic by default (priority 65000, logged), then allow only:
@@ -80,7 +90,9 @@ DNS is a phone book: it turns a name into an IP. We use two separate kinds of zo
 - **Cloud NAT**: web and app can reach the internet for updates, but nothing can come in.
 - **Secret Manager**: holds the database password. Only `dev-app-sa` can read it.
 - **Cloud KMS**: our own encryption key (CMEK) for the database, rotated every 90 days.
-- **DNS**: private names inside each VPC only, and public names (DNSSEC-signed) for the sites only.
+- **DNS**: private names inside each VPC only; no public zone (the site name comes from sslip.io or the client's domain).
+- **HTTPS**: Google-managed certificate, TLS 1.2+ only (`MODERN` SSL policy).
+- **Alerts**: emailed to `alert_emails` (site down, secret read by a non-app identity).
 - **Monitoring and logging**: an uptime check on the site plus alerts; security events (Cloud Armor blocks, firewall denies, IAP, secret reads, IAM changes) are copied to the `security-logs` bucket for 90 days.
 
 ## Reading the diagram
@@ -90,7 +102,7 @@ It follows Google Cloud's architecture diagram conventions:
 - **Green frame**: the VPC network. **Dashed green frames**: subnets; the VMs inside get their IPs from the subnet's range.
 - **Yellow frame**: a network run by Google. Cloud SQL lives there, and we reach it through the PSA peering.
 - **Cards with a blue hexagon**: Google Cloud products. **Grey circles**: people.
-- Cards **outside the region** are global (public DNS, external load balancer, Cloud Armor, IAP) or project-wide (Monitoring, Logging).
+- Cards **outside the region** are global (site name, external load balancer, Cloud Armor, IAP) or project-wide (Monitoring, Logging).
 - **Solid blue arrows with numbers**: a visitor's request, in order (see "How a request flows").
 - **Dashed purple arrows**: admin access through IAP. It ends at the VMs and gives no access to the database by itself.
   - Note: an admin logged in to an app VM acts with that VM's identity (`dev-app-sa`), which can read the DB password. Keep `ssh_admins` small; every IAP connection is logged.
@@ -107,19 +119,21 @@ It follows Google Cloud's architecture diagram conventions:
 | Cloud SQL: Postgres 16, private IP only (`10.2.240.5`), SSL required, KMS-encrypted, backups + point-in-time recovery, audit log flags | Deployed (step 24) |
 | VMs: hardened template + autoscaled, self-healing group per tier (web nginx :80, app API :8080), 1-3 VMs over 3 zones | Deployed (steps 25-26) |
 | Internal load balancer: app tier behind fixed private IP `10.2.2.250`; nginx forwards `/api/` to it | Deployed (step 27) |
-| External load balancer: global public IP on port 80 (HTTP only, HTTPS needs a domain), request logs | Deployed (step 28) |
+| External load balancer: global public IP on port 80, request logs | Deployed (step 28) |
 | Cloud Armor: OWASP SQL injection + XSS rules (403), rate limit 100 req/min per IP (429) | Deployed (step 29) |
 | Private DNS zone `dev.internal.`: `db.dev.internal` (Cloud SQL), `app.dev.internal` (internal LB) | Deployed (step 30) |
 | App → DB: password read from Secret Manager as `dev-app-sa`, Postgres over SSL via `db.dev.internal` | Deployed |
 | Monitoring: uptime check every 60 s + "site down" alert; Secret Manager audit logs (read, write, admin read) + "secret read by a non-app identity" alert | Deployed (step 31) |
 | Security log bucket `security-logs` (90 days) + sink (Cloud Armor blocks, firewall denies, IAP, secret access, IAM changes); readable only with `roles/logging.viewAccessor` | Deployed (step 31) |
-| Public DNS zone (DNSSEC) with `dev.`/`qa.`/`prod.<domain>` records | In code; waiting for a domain (`public_domain`) |
+| Public DNS zone | Removed: we have no domain, and HTTPS works without it (sslip.io) |
 | `qa` environment (`10.3.0.0/16`) | In code; `plan` builds a full copy, not applied yet |
-| HTTPS on the external load balancer | Next, once the domain exists |
-| `prod` environment + hub (NCC) | Phase 2 |
+| HTTPS on the external load balancer (managed certificate, TLS 1.2+), optional HTTP→HTTPS redirect | In code; next apply adds it to dev |
+| Email notification channels (`alert_emails`) on every alert | In code; list empty |
+| `prod` sizing: HA Cloud SQL, deletion protection, bigger VMs, 2-5 per tier | In code (commented out in `terraform.tfvars`) |
+| Phase 2: hub VPC + bastion + NCC star | In code (`hub` commented out in `terraform.tfvars`); `plan` with qa + prod + hub = 139 resources, no errors |
 
 ## How the code maps to the picture
-- `modules/<name>/`: one building block each (vpc, subnet, firewall, router_nat, psa, dns_zone, public_dns, ...).
+- `modules/<name>/`: one building block each (vpc, subnet, firewall, router_nat, psa, dns_zone, hub, bastion, ncc, ...).
 - `modules/datacenter/`: assembles the blocks into one environment (everything inside the region frame).
-- Root `main.tf`: turns on the APIs, sets IAP access once per project, builds one datacenter per entry in `environments`, and the public DNS zone once for all of them.
-- `terraform.tfvars`: the values (project, region, admins, `public_domain`, environments). Adding qa or prod means uncommenting its entry.
+- Root `main.tf`: turns on the APIs, sets IAP access once per project, builds one datacenter per entry in `environments`, the alert email channels, and (Phase 2) the hub + NCC once for all of them.
+- `terraform.tfvars`: the values (project, region, admins, `alert_emails`, `hub`, environments). Adding qa or prod means uncommenting its entry.

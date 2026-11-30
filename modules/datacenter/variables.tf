@@ -32,3 +32,47 @@ variable "flow_logs" {
   })
   default = null
 }
+
+variable "domain" {
+  description = "Our own domain for the site (its A record must point to the LB IP); null = <ip-with-dashes>.sslip.io for HTTPS"
+  type        = string
+  default     = null
+}
+
+variable "https_redirect" {
+  description = "true = port 80 redirects to HTTPS; turn on once the managed certificate is ACTIVE"
+  type        = bool
+  default     = false
+}
+
+variable "sql" {
+  description = "Cloud SQL sizing and safety: dev = small and deletable, prod = REGIONAL (HA) and deletion_protection on"
+  type = object({
+    tier                = optional(string, "db-f1-micro")
+    availability_type   = optional(string, "ZONAL")
+    deletion_protection = optional(bool, false)
+  })
+  default = {}
+}
+
+variable "vms" {
+  description = "VM size and number of VMs per tier (same for web and app)"
+  type = object({
+    machine_type = optional(string, "e2-micro")
+    min_replicas = optional(number, 1)
+    max_replicas = optional(number, 3)
+  })
+  default = {}
+}
+
+variable "admin_ranges" {
+  description = "Private ranges allowed to SSH to the VMs besides IAP (i.e: the hub's bastion subnet); empty = IAP only"
+  type        = list(string)
+  default     = []
+}
+
+variable "notification_channels" {
+  description = "Monitoring notification channel IDs for the environment's alerts; empty = incidents only show in the console"
+  type        = list(string)
+  default     = []
+}

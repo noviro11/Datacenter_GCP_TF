@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1000" viewBox="0 0 1200 1000" role="img" font-family="'Google Sans', Roboto, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
 <title>GCP datacenter architecture</title>
-<desc>One environment (dev) of the datacenter in Google Cloud style. Visitors resolve the site name in public Cloud DNS, then reach the global external load balancer protected by Cloud Armor. It sends them to the web VMs in the web subnet, which call the app VMs through the internal load balancer in the app subnet. The app VMs query Cloud SQL in the Google-managed network through the PSA peering and read the database password from Secret Manager; Cloud KMS encrypts the database. Admins reach the VMs only through IAP. Cloud NAT, firewall rules and the private Cloud DNS zone sit at VPC level; Cloud Monitoring and Cloud Logging cover the whole project. qa and prod are identical copies in their own VPC.</desc>
+<desc>One environment (dev) of the datacenter in Google Cloud style. Visitors resolve the site name (&lt;ip&gt;.sslip.io or our own domain; no DNS zone of ours), then reach the global external load balancer over HTTPS, protected by Cloud Armor. It sends them to the web VMs in the web subnet, which call the app VMs through the internal load balancer in the app subnet. The app VMs query Cloud SQL in the Google-managed network through the PSA peering and read the database password from Secret Manager; Cloud KMS encrypts the database. Admins reach the VMs only through IAP. Cloud NAT, firewall rules and the private Cloud DNS zone sit at VPC level; Cloud Monitoring and Cloud Logging cover the whole project. qa and prod are identical copies in their own VPC.</desc>
 <defs>
   <filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">
     <feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#3C4043" flood-opacity="0.28"/>
@@ -106,14 +106,14 @@
 <g transform="translate(232,172)">
   <rect class="card" width="200" height="60" rx="6"/>
   <use href="#i-dns" x="10" y="14" width="32" height="32"/>
-  <text class="t" x="52" y="26">Cloud DNS · public</text>
-  <text class="s" x="52" y="44">dev.&lt;domain&gt; → LB IP</text>
+  <text class="t" x="52" y="26">Site name · sslip.io</text>
+  <text class="s" x="52" y="44">&lt;ip&gt;.sslip.io → LB IP</text>
 </g>
 <g transform="translate(452,172)">
   <rect class="card" width="220" height="60" rx="6"/>
   <use href="#i-lb" x="10" y="14" width="32" height="32"/>
   <text class="t" x="52" y="26">External load balancer</text>
-  <text class="s" x="52" y="44">global IP · HTTP :80</text>
+  <text class="s" x="52" y="44">global IP · HTTPS :443, :80</text>
 </g>
 <g transform="translate(696,172)">
   <rect class="card" width="220" height="60" rx="6"/>
@@ -221,9 +221,9 @@
 
 <text class="h" x="300" y="914">Request path</text>
 <g class="badge"><circle cx="308" cy="934" r="8"/><text x="308" y="934">1</text></g>
-<text class="l" x="322" y="938">Name resolved by public Cloud DNS</text>
+<text class="l" x="322" y="938">Name resolved (sslip.io, no zone)</text>
 <g class="badge"><circle cx="308" cy="956" r="8"/><text x="308" y="956">2</text></g>
-<text class="l" x="322" y="960">HTTP to the global LB, checked by Cloud Armor</text>
+<text class="l" x="322" y="960">HTTPS to the global LB, checked by Cloud Armor</text>
 <g class="badge"><circle cx="308" cy="978" r="8"/><text x="308" y="978">3</text></g>
 <text class="l" x="322" y="982">Sent to a healthy web VM (3 zones)</text>
 <g class="badge"><circle cx="648" cy="934" r="8"/><text x="648" y="934">4</text></g>

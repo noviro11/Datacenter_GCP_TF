@@ -68,7 +68,7 @@ module "firewall" {
   source = "../firewall"
   vpc_id = module.vpc.id
 
-  rules = [
+  rules = concat([
     {
       name                    = "${var.env}-allow-lb-health-web"
       source_ranges           = local.google_lb_ranges
@@ -114,7 +114,16 @@ module "firewall" {
       target_service_accounts = [module.sa["web"].email]
       log                     = true
     },
-  ]
+    ],
+    // Phase 2: SSH from the hub's bastion over NCC (only when admin_ranges is set)
+    length(var.admin_ranges) == 0 ? [] : [{
+      name                    = "${var.env}-allow-bastion-ssh"
+      source_ranges           = var.admin_ranges
+      target_service_accounts = [module.sa["web"].email, module.sa["app"].email]
+      ports                   = ["22"]
+      log                     = true
+    }]
+  )
 }
 
 module "router_nat" {
@@ -156,13 +165,16 @@ module "db_password" {
 
 // Database: private IP from the PSA range, encrypted with the KMS key, app login with the generated password
 module "cloud_sql" {
-  source             = "../cloud_sql"
-  instance_name      = "${var.env}-sql"
-  region             = var.region
-  private_network    = module.psa.network // waits for the PSA peering
-  allocated_ip_range = module.psa.range_name
-  kms_key_id         = module.kms.key_id
-  password           = module.db_password.password
+  source              = "../cloud_sql"
+  instance_name       = "${var.env}-sql"
+  region              = var.region
+  private_network     = module.psa.network // waits for the PSA peering
+  allocated_ip_range  = module.psa.range_name
+  kms_key_id          = module.kms.key_id
+  password            = module.db_password.password
+  tier                = var.sql.tier
+  availability_type   = var.sql.availability_type
+  deletion_protection = var.sql.deletion_protection
 
   depends_on = [module.kms] // the Cloud SQL agent must have its encrypter grant before the instance is created
 }
@@ -176,6 +188,7 @@ module "template" {
   region                = var.region
   subnet_self_link      = module.subnet[each.key].self_link
   service_account_email = module.sa[each.key].email
+  machine_type          = var.vms.machine_type
   startup_script = templatefile("${path.module}/startup/${each.value.startup}", {
     app_lb_ip = local.app_lb_ip
     secret_id = module.db_password.secret_id // the secret's name only, never its value
@@ -196,6 +209,8 @@ module "mig" {
   instance_template_id = module.template[each.key].id
   port                 = each.value.port
   health_path          = each.value.health_path
+  min_replicas         = var.vms.min_replicas
+  max_replicas         = var.vms.max_replicas
 
   depends_on = [module.router_nat] // the startup scripts download packages through NAT
 }
@@ -231,13 +246,16 @@ module "dns" {
   }
 }
 
-// Step 28: public entry point of the site, sends visitors to the web VMs
+// Step 28: public entry point of the site, sends visitors to the web VMs; HTTPS with a Google-managed certificate
+// for our domain, or <ip>.sslip.io when we have none (no DNS zone to run)
 module "external_lb" {
   source             = "../external_lb"
   name               = "${var.env}-web-lb"
   instance_group     = module.mig["web"].instance_group
   health_check_id    = module.mig["web"].health_check_id
   security_policy_id = module.cloud_armor.id
+  domain             = var.domain
+  https_redirect     = var.https_redirect
 }
 
 // Step 31 (per environment): uptime check on the public site + alert when it's down
@@ -246,4 +264,6 @@ module "monitoring" {
   name       = var.env
   project_id = var.project_id
   host       = module.external_lb.ip_address
+
+  notification_channels = var.notification_channels
 }
