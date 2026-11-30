@@ -17,3 +17,15 @@ variable "security_policy_id" {
   description = "Cloud Armor policy attached to the backend (module.cloud_armor.id)"
   type        = string
 }
+
+variable "domain" {
+  description = "Our own domain for the site (i.e: 'dev.example.com'), its A record must point to the LB IP; null = <ip-with-dashes>.sslip.io, no domain or DNS zone needed"
+  type        = string
+  default     = null
+}
+
+variable "https_redirect" {
+  description = "true = port 80 only redirects to HTTPS; turn on once the certificate is ACTIVE (until then HTTPS doesn't answer)"
+  type        = bool
+  default     = false
+}

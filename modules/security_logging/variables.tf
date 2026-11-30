@@ -4,7 +4,7 @@ variable "project_id" {
 }
 
 variable "bucket_id" {
-  description = "Name of the log bucket for security events"
+  description = "Prefix of the log bucket name, a random suffix is added (i.e: 'security-logs' => 'security-logs-1a2b')"
   type        = string
   default     = "security-logs"
 }

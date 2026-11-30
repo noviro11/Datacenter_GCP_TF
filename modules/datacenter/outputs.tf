@@ -48,6 +48,21 @@ output "instance_groups" {
   value       = { for tier, mig in module.mig : tier => mig.instance_group }
 }
 
+output "site_ip" {
+  description = "Public IP of the external load balancer"
+  value       = module.external_lb.ip_address
+}
+
+output "https_url" {
+  description = "HTTPS address of the site (works once the managed certificate is ACTIVE)"
+  value       = module.external_lb.https_url
+}
+
+output "certificate_name" {
+  description = "Managed certificate of the site; status: gcloud compute ssl-certificates describe <name> --global"
+  value       = module.external_lb.certificate_name
+}
+
 output "site_url" {
   description = "Public address of the site (external load balancer)"
   value       = "http://${module.external_lb.ip_address}"
@@ -61,4 +76,9 @@ output "app_lb_ip" {
 output "psa_range" {
   description = "CIDR ipv4 range reserved for Google managed services (Cloud SQL)"
   value       = module.psa.ip_range
+}
+
+output "vpc_self_link" {
+  description = "Full API URL of the environment's VPC (its NCC edge spoke)"
+  value       = module.vpc.self_link
 }
