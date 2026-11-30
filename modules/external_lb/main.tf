@@ -44,6 +44,7 @@ resource "google_compute_url_map" "http" {
 
   default_url_redirect {
     https_redirect         = true
+    host_redirect          = local.domain // to the certificate's name: https://<bare IP> would show a certificate warning
     redirect_response_code = "MOVED_PERMANENTLY_DEFAULT"
     strip_query            = false
   }

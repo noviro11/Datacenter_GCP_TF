@@ -13,6 +13,12 @@ variable "host" {
   type        = string
 }
 
+variable "https" {
+  description = "true = check https://<host>:443 and validate the certificate (host must be the certificate's name); false = http://<host>:80"
+  type        = bool
+  default     = false
+}
+
 variable "expected_content" {
   description = "Text the page must contain for the check to pass"
   type        = string

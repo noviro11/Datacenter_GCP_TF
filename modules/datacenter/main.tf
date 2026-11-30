@@ -263,7 +263,9 @@ module "monitoring" {
   source     = "../monitoring"
   name       = var.env
   project_id = var.project_id
-  host       = module.external_lb.ip_address
+  // Once port 80 only redirects, the check must load the HTTPS name, otherwise it sees a 301 and reports "down"
+  host  = var.https_redirect ? module.external_lb.domain : module.external_lb.ip_address
+  https = var.https_redirect
 
   notification_channels = var.notification_channels
 }

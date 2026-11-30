@@ -16,7 +16,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 
 | Piece | Status |
 |---|---|
-| APIs, VPC, web + app subnets, firewall, service accounts, Cloud NAT, PSA range | Deployed (the unused data subnet was removed from the code; the next apply deletes it) |
+| APIs, VPC, web + app subnets, firewall, service accounts, Cloud NAT, PSA range | Deployed (the unused data subnet was deleted on 2026-11-29) |
 | IAP access list (`ssh_admins`) | Deployed, one admin account |
 | KMS key (CMEK, 90-day rotation) | Deployed |
 | Secret Manager: generated DB password | Deployed |
@@ -24,10 +24,10 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 | VMs + autoscaling (MIG): no public IP, Shielded VM, OS Login, own service account per tier | Deployed |
 | Internal load balancer (web → app, fixed IP `10.2.2.250`), external load balancer (public, HTTP only), Cloud Armor (OWASP SQLi/XSS + 100 req/min per IP) | Deployed |
 | Private DNS: `db.dev.internal`, `app.dev.internal` | Deployed |
-| HTTPS on the external load balancer: Google-managed certificate for `<ip-with-dashes>.sslip.io` (or our own domain), TLS 1.2+ policy; no public DNS zone needed (why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#site-name-and-https-no-public-dns-zone)) | In code, not applied yet |
+| HTTPS on the external load balancer: Google-managed certificate for `<ip-with-dashes>.sslip.io` (or our own domain), TLS 1.2+ policy; no public DNS zone needed (why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#site-name-and-https-no-public-dns-zone)). Dev: https://8-232-237-84.sslip.io, port 80 redirects to it | Deployed (certificate `ACTIVE` 6 min after apply) |
 | Email alerts (`alert_emails`): site down + unexpected secret read notify someone | In code, list empty |
 | App → DB: the API reads the password from Secret Manager and connects over SSL; demo page shows the live path | Deployed |
-| Monitoring: uptime check on the site + "site down" alert; Secret Manager audit logs + "unexpected secret read" alert | Deployed |
+| Monitoring: uptime check on the site (HTTPS, certificate validated, once `https_redirect` is on) + "site down" alert; Secret Manager audit logs + "unexpected secret read" alert | Deployed |
 | Security log bucket `security-logs` (90 days) + sink | Deployed (reading it needs `roles/logging.viewAccessor`) |
 | `qa` environment (`10.3.0.0/16`) | In code, not applied yet |
 | `prod` environment: HA Cloud SQL (`REGIONAL`), deletion protection, `e2-small` VMs, 2-5 per tier | In code, commented out in `terraform.tfvars` |
@@ -211,6 +211,8 @@ gcloud compute ssh hub-bastion --zone us-central1-a --tunnel-through-iap
 - **`Invalid for_each argument`**: `for_each` needs its keys at plan time. When a value is only known after apply (like a service agent's email), use a map with fixed keys: `{ sql = <email> }`.
 - **trivy doesn't check instance templates.** Its VM rules only look at standalone `google_compute_instance` resources; a template with a public IP and the default service account gets no finding. The VM settings (no public IP, Shielded VM, OS Login, own service account) are checked by review and on the live VMs after apply.
 - **HTTPS answers only after the certificate is `ACTIVE`** (15-60 min after the first apply). Leave `https_redirect` off until then, or port 80 would redirect to a site that doesn't answer yet. sslip.io names change if the LB IP changes; that just issues a new certificate.
+- **An uptime check can't be deleted while an alert uses it.** The module replaces it create-before-destroy; if Google still refuses, look for a stray alert policy pointing at the old check (we had one left from an earlier apply).
+- **Self-healing takes ~6-8 minutes with one VM per tier**: the MIG recreates a deleted VM by itself, but dev runs 1 web VM, so the site is down meanwhile (measured 2026-11-29: VM back after 6 min 21 s, site after 7 min 40 s). Prod's minimum of 2 avoids that.
 - **403 on apply after a clean plan**: `plan` checks the code, not your permissions. See the prerequisites above.
 - **The state contains secrets** (the generated DB password). That's why it lives in a private bucket and is never committed (`*.tfstate` is git-ignored).
 

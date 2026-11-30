@@ -57,7 +57,7 @@ DNS is a phone book: it turns a name into an IP.
 A public DNS zone was in the code to get a name for the site, mainly because **HTTPS needs a name**: Google-managed certificates are issued for a name, never for a bare IP. We have no domain, so the zone could never be turned on, and it was removed. HTTPS works without it:
 - Each environment's certificate is issued for `<ip-with-dashes>.sslip.io` (i.e: `8-232-237-84.sslip.io`). **sslip.io** is a free public DNS service that answers every name with the IP written in it, so the name points to our load balancer without any zone of ours. Google checks the name resolves to the LB and issues the certificate (15-60 minutes after apply), then renews it by itself.
 - The HTTPS proxy only accepts **TLS 1.2+ with modern ciphers** (`<env>-web-lb-tls` SSL policy).
-- Port 80 keeps serving the site (the uptime check uses it). Once the certificate is `ACTIVE`, set `https_redirect = true` for the environment so port 80 only redirects to HTTPS.
+- Until the certificate is `ACTIVE`, port 80 keeps serving the site. Then `https_redirect = true` makes port 80 only redirect to `https://<certificate name>`, and the uptime check switches to HTTPS on 443 and also validates the certificate (an expired certificate counts as "down"). Dev runs this way since 2026-11-29.
 - **When the client gives us a domain**: set `domain = "www.example.com"` on the environment and have whoever runs that domain's DNS add one A record to the LB IP. The certificate switches to that name. Still no zone for us to run.
 - If the LB is ever recreated, its IP and therefore the sslip.io name change; Terraform issues a new certificate for the new name.
 
@@ -114,7 +114,7 @@ It follows Google Cloud's architecture diagram conventions:
 | Piece | Status |
 |---|---|
 | APIs, VPC, web + app subnets, firewall, service accounts, NAT, PSA | Deployed |
-| Data subnet `dev-data-subnet` | Removed from the code; the next apply deletes it (nothing runs in it) |
+| Data subnet `dev-data-subnet` | Deleted (2026-11-29); nothing ran in it |
 | IAP access list (`iap_access` module) | Deployed, one admin account |
 | KMS key ring + key (90-day rotation), Cloud SQL agent allowed to use it | Deployed (step 22) |
 | Secret Manager: generated DB password `dev-db-password`, readable by `dev-app-sa` only | Deployed (step 23) |
@@ -129,7 +129,7 @@ It follows Google Cloud's architecture diagram conventions:
 | Security log bucket `security-logs` (90 days) + sink (Cloud Armor blocks, firewall denies, IAP, secret access, IAM changes); readable only with `roles/logging.viewAccessor` | Deployed (step 31) |
 | Public DNS zone | Removed: we have no domain, and HTTPS works without it (sslip.io) |
 | `qa` environment (`10.3.0.0/16`) | In code; `plan` builds a full copy, not applied yet |
-| HTTPS on the external load balancer (managed certificate, TLS 1.2+), optional HTTP→HTTPS redirect | In code; next apply adds it to dev |
+| HTTPS on the external load balancer (managed certificate, TLS 1.2+), HTTP→HTTPS redirect, uptime check over HTTPS | Deployed on dev: https://8-232-237-84.sslip.io |
 | Email notification channels (`alert_emails`) on every alert | In code; list empty |
 | `prod` sizing: HA Cloud SQL, deletion protection, bigger VMs, 2-5 per tier | In code (commented out in `terraform.tfvars`) |
 | Phase 2: hub VPC + bastion + NCC star | In code (`hub` commented out in `terraform.tfvars`); `plan` with qa + prod + hub = 139 resources, no errors |

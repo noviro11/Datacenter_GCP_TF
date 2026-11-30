@@ -22,7 +22,7 @@ It's **secure by default**: no VM has a public IP, everything incoming is blocke
 
 It's **modular**: the whole datacenter is one reusable block. `dev` is deployed today; `qa` and `prod` are already written in `terraform.tfvars`, and adding one means uncommenting about 8 lines.
 
-**Current state:** `dev` is live, with 74 resources managed by Terraform. Site: `http://8.232.237.84` (run `terraform output` to get it again).
+**Current state:** `dev` is live, with 74 resources managed by Terraform. Site: `https://8-232-237-84.sslip.io` (`http://8.232.237.84` redirects to it; run `terraform output` to get it again).
 
 ---
 
