@@ -1,14 +1,11 @@
 // Global external Application Load Balancer: the only public entry point of the datacenter
+// The public IP is reserved at the root (one per environment), so every environment's demo site knows the others
 // Chain: public IP -> forwarding rules (80 + 443) -> HTTP/HTTPS proxies -> URL map -> backend service (+ Cloud Armor) -> web VMs
-
-resource "google_compute_global_address" "ip" {
-  name = "${var.name}-ip"
-}
 
 locals {
   // Name on the certificate: our own domain if we have one, otherwise <ip-with-dashes>.sslip.io, a free public
   // name that always resolves to the IP written in it, so no DNS zone is needed to get a certificate
-  domain = coalesce(var.domain, "${replace(google_compute_global_address.ip.address, ".", "-")}.sslip.io")
+  domain = coalesce(var.domain, "${replace(var.ip_address, ".", "-")}.sslip.io")
 }
 
 resource "google_compute_backend_service" "backend" {
@@ -60,7 +57,7 @@ resource "google_compute_global_forwarding_rule" "rule" {
   load_balancing_scheme = "EXTERNAL_MANAGED"
   ip_protocol           = "TCP"
   port_range            = "80"
-  ip_address            = google_compute_global_address.ip.address
+  ip_address            = var.ip_address
   target                = google_compute_target_http_proxy.proxy.id
 }
 
@@ -96,6 +93,6 @@ resource "google_compute_global_forwarding_rule" "https" {
   load_balancing_scheme = "EXTERNAL_MANAGED"
   ip_protocol           = "TCP"
   port_range            = "443"
-  ip_address            = google_compute_global_address.ip.address
+  ip_address            = var.ip_address
   target                = google_compute_target_https_proxy.https.id
 }

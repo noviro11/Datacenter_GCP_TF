@@ -26,8 +26,10 @@ server {
   root /var/www/html;
   index index.html;
 
+  # Browsers always re-check the page (cheap, via ETag), so a new deploy shows up without a hard refresh
   location / {
     try_files $uri $uri/ =404;
+    add_header Cache-Control "no-cache";
   }
 
   # Live data for the page: never cached, so every request shows the VM that really answered

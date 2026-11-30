@@ -1,3 +1,8 @@
+variable "ip_address" {
+  description = "Reserved global public IP of the site (google_compute_global_address.site[env].address at the root)"
+  type        = string
+}
+
 variable "name" {
   description = "Base name of the load balancer's resources (i.e: 'dev-web-lb')"
   type        = string

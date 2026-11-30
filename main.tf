@@ -73,6 +73,43 @@ locals {
   admin_ranges = var.hub == null ? [] : [cidrsubnet(var.hub.cidr, 8, 1)]
 }
 
+// Public IP of each environment's site, reserved here (not inside the datacenter module) so every environment's demo
+// page can link to the others without a dependency loop
+resource "google_compute_global_address" "site" {
+  for_each = var.environments
+  name     = "${each.key}-web-lb-ip"
+
+  depends_on = [module.project_services]
+}
+
+// The IPs used to live in modules/external_lb: moved, not recreated, so the addresses and certificates stay the same
+moved {
+  from = module.datacenter["dev"].module.external_lb.google_compute_global_address.ip
+  to   = google_compute_global_address.site["dev"]
+}
+
+moved {
+  from = module.datacenter["qa"].module.external_lb.google_compute_global_address.ip
+  to   = google_compute_global_address.site["qa"]
+}
+
+moved {
+  from = module.datacenter["prod"].module.external_lb.google_compute_global_address.ip
+  to   = google_compute_global_address.site["prod"]
+}
+
+locals {
+  // What each demo page shows about every environment (switcher + comparison); public facts only
+  sites = {
+    for env, cfg in var.environments : env => {
+      url  = "https://${coalesce(cfg.domain, "${replace(google_compute_global_address.site[env].address, ".", "-")}.sslip.io")}"
+      cidr = cfg.cidr
+      vms  = cfg.vms
+      sql  = cfg.sql
+    }
+  }
+}
+
 module "datacenter" {
   source   = "./modules/datacenter"
   for_each = var.environments
@@ -88,6 +125,8 @@ module "datacenter" {
   sql                   = each.value.sql
   vms                   = each.value.vms
   admin_ranges          = local.admin_ranges
+  site_ip               = google_compute_global_address.site[each.key].address
+  sites                 = local.sites
   notification_channels = local.notification_channels
 
   depends_on = [module.project_services]
