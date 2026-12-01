@@ -1,15 +1,17 @@
-project_id = "terraform-datacenter-511721"
+# Copy to terraform.tfvars (git-ignored) and fill in your project and admins:
+#   cp terraform.tfvars.example terraform.tfvars
+
+project_id = "your-project-id"
 region     = "us-central1"
 
-# Who can SSH to the VMs through IAP; prefer a group over individual users
+# Who can SSH to the VMs through IAP (user:... or group:...); empty = nobody
 ssh_admins = [
-  "user:benjaminbelloeil03@gmail.com",
-  # "group:datacenter-admins@example.com",
+  # "user:you@example.com",
 ]
 
 # Who gets an email when an alert fires (site down, unexpected secret read); empty = incidents only in the console
 alert_emails = [
-  # "datacenter-admins@example.com",
+  # "you@example.com",
 ]
 
 # Phase 2: hub VPC with the admins' bastion, every environment attached through NCC (star: dev and prod never talk).
