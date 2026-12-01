@@ -40,7 +40,7 @@ Full explanation (request flow, network ranges, security building blocks): [docs
 .
 ├── main.tf               # what gets built: APIs, IAP access, Cloud SQL agent, one datacenter per environment
 ├── variables.tf          # inputs of the root (project, region, admins, environments)
-├── terraform.tfvars      # the actual values
+├── terraform.tfvars.example  # template; copy to terraform.tfvars (git-ignored) with the real values
 ├── outputs.tf            # what `terraform output` shows
 ├── versions.tf           # Terraform + provider versions, GCS state backend
 ├── docs/                 # architecture doc + diagram
@@ -181,6 +181,8 @@ trivy config --include-non-failures modules/cloud_sql
 | `terraform destroy` | Deletes everything in the state (only on purpose, e.g. after a demo) |
 
 ## Configuration (`terraform.tfvars`)
+
+`terraform.tfvars` holds the real values (project, admin emails) and is git-ignored. Start from the template: `cp terraform.tfvars.example terraform.tfvars`, then fill in `project_id`, `ssh_admins` and `alert_emails`.
 
 | Variable | Meaning |
 |---|---|
